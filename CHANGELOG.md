@@ -2,6 +2,12 @@
 
 
 
+## 1.11.0 — La commande `horde` s'installe toute seule, chez tout le monde
+- **`launch.sh` installe automatiquement la commande `horde`** au premier lancement (et la répare si elle casse) : dans `$PREFIX/bin` sur Termux, sinon `/usr/local/bin` (si accessible) ou `~/.local/bin`. Après un `git clone` + `bash launch.sh`, on peut lancer `horde` depuis n'importe quel dossier — plus besoin de créer un raccourci à la main.
+- Installation **idempotente et polie** : si la commande pointe déjà vers ce dossier, rien n'est réécrit ; si elle pointe vers une autre copie valide du programme, elle n'est pas modifiée (message d'info) ; si sa cible a disparu (dossier déplacé/supprimé), elle est réparée. Si le dossier d'installation n'est pas dans le PATH, un message l'indique.
+- **`package.json` : champ `bin`** (`horde` → `index.js`) — `npm link` ou `npm install -g` crée aussi la commande pour ceux qui préfèrent la voie npm. Version alignée sur le changelog (1.11.0).
+- **README** : section INSTALLATION complète (clone → launch.sh → horde), prérequis nodejs, alternative npm link.
+
 ## 1.10.2 — Fin des troncatures importantes, réponses plus longues, numéros jamais réutilisés
 - **Prompt système assemblé par priorité** (`context.js`) : les instructions passent en premier (jamais coupées), puis les mémoires (plafonnées selon la place restante), puis les listings de dossiers et la date (réduits en premier si ça déborde). Avant, c'était la FIN du prompt (des infos potentiellement importantes) qui sautait quand le budget Horde était dépassé. Le message « ⚠ Prompt système tronqué » ne devrait plus apparaître dans le usage courant.
 - **Limite de réponse AI Horde relevée** (`api.js`) : 650 → 1500 tokens (et budget prompt 2200 → 2500 ; total 4000, compatible workers à contexte 4k). Les longues réponses (ex : un grand bloc de texte) ne sont plus coupées artificiellement. Si un worker plafonne quand même, la reprise automatique existante continue la réponse.

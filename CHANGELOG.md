@@ -2,6 +2,10 @@
 
 
 
+## 1.10.2 — Fin des troncatures importantes, réponses plus longues, numéros jamais réutilisés
+- **Prompt système assemblé par priorité** (`context.js`) : les instructions passent en premier (jamais coupées), puis les mémoires (plafonnées selon la place restante), puis les listings de dossiers et la date (réduits en premier si ça déborde). Avant, c'était la FIN du prompt (des infos potentiellement importantes) qui sautait quand le budget Horde était dépassé. Le message « ⚠ Prompt système tronqué » ne devrait plus apparaître dans le usage courant.
+- **Limite de réponse AI Horde relevée** (`api.js`) : 650 → 1500 tokens (et budget prompt 2200 → 2500 ; total 4000, compatible workers à contexte 4k). Les longues réponses (ex : un grand bloc de texte) ne sont plus coupées artificiellement. Si un worker plafonne quand même, la reprise automatique existante continue la réponse.
+- **Numéros de conversation jamais réutilisés** (`convos.js`) : compteur persistant (`counter.json`). Avant, supprimer la conversation la plus haute libérait son numéro, qui était réattribué (ex : /delconv 4 puis nouvelle #4). Maintenant /delconv 4 puis nouvelle → #5.
 
 ## 1.10.1 — Correctifs issus d'un test réel (modèle Horde qui délègue)
 - **Rendu markdown** : le bloc ```agent ne provoque plus « Could not find the language » (déjà corrigé dans ui.js 1.10.0 — pense à l'appliquer).

@@ -1,5 +1,26 @@
 HordeCLI — agent IA autonome dans Termux (anciennement Horde Codex)
 
+INSTALLATION (Termux, Linux, macOS) :
+1) git clone https://github.com/Jujublob/Horde-Codex
+2) cd Horde-Codex
+3) bash launch.sh
+   → au premier lancement : installation automatique des dépendances (npm install)
+     ET installation de la commande "horde" (dans $PREFIX/bin sur Termux, sinon
+     /usr/local/bin ou ~/.local/bin).
+4) Ensuite, lance simplement : horde   (depuis n'importe quel dossier)
+
+La commande "horde" est installée/réparée automatiquement à chaque lancement de
+launch.sh : si tu déplaces ou renommes le dossier, relance ./launch.sh une fois
+et la commande est remise à jour. Si une commande "horde" pointe déjà vers une
+autre copie valide du programme, elle n'est pas modifiée.
+
+Alternative npm : cd src && npm install && npm link  (crée aussi la commande "horde").
+
+Prérequis : nodejs >= 18 (sur Termux : pkg install nodejs).
+Si `npm install` échoue ou semble planter sans message clair, réessaie avec :
+  npm install --loglevel=verbose
+pour voir le détail de l'erreur.
+
 RECHERCHE WEB :
 - Par défaut, l'IA cherche sur le web avec ddgr (DuckDuckGo en ligne de commande), installé
   séparément sur l'appareil (pas via pkg install ; voir la documentation de ddgr pour ton cas).
@@ -24,10 +45,5 @@ CONVERSATIONS ET MÉMOIRE :
 - /resume pour voir et reprendre une autre conversation, /new pour en ouvrir une nouvelle.
 - Tout est stocké hors du dossier du programme (~/.horde-cli-memoire/, ~/.horde_settings.json) :
   une mise à jour du code (git pull, copie de fichiers) ne touche jamais ces données.
-
-INSTALLATION (Termux) :
-- Si `npm install` échoue ou semble planter sans message clair, réessaie avec :
-  npm install --loglevel=verbose
-  pour voir le détail de l'erreur.
 
 Tape /help une fois dans le programme pour la liste complète des commandes.

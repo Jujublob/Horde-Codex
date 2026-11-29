@@ -8,6 +8,7 @@ const DATA_DIR = path.join(os.homedir(), '.horde-cli-memoire');
 const CONVOS_DIR = path.join(DATA_DIR, 'conversations');
 const GLOBAL_FILE = path.join(DATA_DIR, 'global.json');
 const SHARED_MEMORY_FILE = path.join(DATA_DIR, 'agents_shared.json');
+const COUNTER_FILE = path.join(DATA_DIR, 'counter.json');
 // Anciens emplacements (avant la séparation par conversation), pour migration unique au premier lancement.
 const LEGACY_MEMORY = path.join(os.homedir(), '.ia_memory.json');
 const LEGACY_SESSION = path.join(os.homedir(), '.horde_session.json');
@@ -59,9 +60,18 @@ export function listConversations() {
     .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
 }
 
+// Compteur PERSISTANT : le numéro d'une conversation supprimée n'est JAMAIS réutilisé, même si
+// c'était la plus haute. (Avant, on se basait sur le max des conversations existantes : supprimer
+// la plus haute libérait son numéro, qui était alors réattribué.)
 function nextId() {
+  ensureDirs();
+  let last = readJSON(COUNTER_FILE, { lastId: 0 }).lastId || 0;
   const existing = listConversations().map(c => c.id);
-  return existing.length ? Math.max(...existing) + 1 : 1;
+  const maxExisting = existing.length ? Math.max(...existing) : 0;
+  last = Math.max(last, maxExisting);
+  const id = last + 1;
+  writeJSON(COUNTER_FILE, { lastId: id });
+  return id;
 }
 
 // Dérive un titre court et lisible depuis le premier message de l'utilisateur
@@ -146,7 +156,7 @@ export function clearSharedMemory() {
 
 // ========== PERSISTANCE DES AGENTS DANS LA CONVERSATION ==========
 // Les agents sont sauvegardés dans un fichier séparé (agents.json) dans le dossier
-// de la conversation, pour ne pas interferer avec session.json (les messages).
+// de la conversation, pour ne pas interférer avec session.json (les messages).
 
 export function saveAgentsData(convId, agentsData) {
   ensureDirs();

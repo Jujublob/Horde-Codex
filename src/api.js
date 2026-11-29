@@ -3,9 +3,10 @@ import { API_URL, MODELS_URL, TIMEOUT_MS, TEMP_CODE, TEMP_CHAT } from './config.
 import { getHordeKey, getProvider } from './settings.js';
 import { parseRef } from './models.js';
 
-// AI Horde : petits contextes (choix volontaire, pour que toutes les IA fonctionnent).
-// Fournisseurs cloud (Gemini, ChatGPT, Claude...) : budgets plus larges.
-const HORDE_LIMITS = { prompt: 2200, reply: 650 };
+// AI Horde : contextes plus petits que le cloud, mais on laisse de la place au prompt système
+// (géré par priorités dans context.js) et une vraie longueur de réponse. prompt+reply = 4000,
+// ça reste compatible avec les workers à contexte 4k. Les fournisseurs cloud ont bien plus large.
+const HORDE_LIMITS = { prompt: 2500, reply: 1500 };
 const CLOUD_LIMITS = { prompt: 16000, reply: 4096 };
 const MODELS_TIMEOUT_MS = 20000;
 

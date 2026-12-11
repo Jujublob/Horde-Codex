@@ -128,6 +128,7 @@ export function help(favs = []) {
   row('/live discord [mots]', 'Salons accessibles au bot');
   row('/use discord <salon>', 'Envoyer dans un salon et attendre une réponse (ou son id)');
   row('/discord timeout <sec>', "Délai max d'attente d'une réponse (défaut 300)");
+  row('/discord mention <id>', 'Précéder chaque message d\'une mention <@id> (off = retirer)');
   row('/discord off', 'Déconnecter Discord');
 
   section('Mode');

@@ -294,7 +294,8 @@ async function discordChat({ model, messages, signal }) {
   const channel = await discordResolveChannel(model, signal);
   const botId = await discordMe(signal);
   const last = [...(messages || [])].reverse().find(m => m.role === 'user');
-  const content = (last?.content || '(message vide)').slice(0, DISCORD_MAX_CHARS);
+  let content = (last?.content || '(message vide)').slice(0, DISCORD_MAX_CHARS);
+  if (d.mention) content = `<@${d.mention}> ${content}`.slice(0, DISCORD_MAX_CHARS);
   const sent = await discordHttp(`/channels/${channel.id}/messages`, { method: 'POST', body: { content }, signal });
   const timeoutSec = Math.max(30, d.timeout || 300);
   console.log(chalk.hex('#5865f2')(`\u2709 Envoyé dans ${channel.label} — attente d'une réponse (max ${timeoutSec}s, /stop pour annuler)`));

@@ -88,7 +88,11 @@ export const getDiscord = () => {
 };
 export function setDiscord(data) {
   const s = load();
-  if (data && data.token) s.discord = { token: data.token, ...(Number.isFinite(data.timeout) ? { timeout: data.timeout } : {}) };
+  if (data && data.token) s.discord = {
+    token: data.token,
+    ...(Number.isFinite(data.timeout) ? { timeout: data.timeout } : {}),
+    ...(data.mention ? { mention: data.mention } : {})
+  };
   else delete s.discord;
   save();
 }

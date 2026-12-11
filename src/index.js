@@ -263,7 +263,7 @@ async function showDiscord() {
     console.log('Discord : non configuré. /discord <token du bot> pour connecter un salon (les réponses viennent d’humains).');
     return;
   }
-  console.log(`Discord : connecté (token ${maskKey(d.token)}) · délai d’attente : ${d.timeout || 300}s`);
+  console.log(`Discord : connecté (token ${maskKey(d.token)}) · délai d’attente : ${d.timeout || 300}s${d.mention ? ` · mention : <@${d.mention}>` : ''}`);
   try {
     const st = await discordStatus();
     console.log(chalk.gray(`  Bot : « ${st.botName} » · id du bot : ${st.botId || '?'} · application ID : ${st.appId || '(indéterminable)'}`));
@@ -302,8 +302,20 @@ async function discordCommand(arg) {
     console.log(chalk.green(`✔ Délai d’attente d’une réponse : ${n}s.`));
     return;
   }
+  if (sub === 'mention') {
+    if (!d) return console.log(chalk.yellow('⚠ Discord n’est pas encore configuré : /discord <token du bot>.'));
+    if (!tokens[1] || tokens[1].toLowerCase() === 'off') {
+      setDiscord({ ...d, mention: null });
+      return console.log(chalk.green('✔ Plus de mention : les messages sont envoyés sans ping.'));
+    }
+    const id = tokens[1].replace(/[^0-9]/g, '');
+    if (!id) return console.log(chalk.red('Usage : /discord mention <id du bot ou de la personne à pinger> (ou off)'));
+    setDiscord({ ...d, mention: id });
+    console.log(chalk.green(`✔ Chaque message sera précédé de <@${id}> (mention qui déclenche les bots qui répondent aux pings).`));
+    return;
+  }
   if (d) {
-    console.log(chalk.red('Usage : /discord (état), /discord <token>, /discord timeout <sec>, /discord off'));
+    console.log(chalk.red('Usage : /discord (état), /discord <token>, /discord timeout <sec>, /discord mention <id>, /discord off'));
     return;
   }
   if (tokens.length > 1) return console.log(chalk.red('Le token ne doit pas contenir d’espace.'));

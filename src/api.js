@@ -73,6 +73,12 @@ async function http(url, { method = 'GET', headers = {}, body, signal, timeoutMs
     if (!r.ok) {
       const e = new Error(errText(text));
       e.status = r.status;
+      // Discord (entre autres) renvoie retry_after (s) dans le corps JSON ou l'en-tête Retry-After
+      try { const j = JSON.parse(text); if (Number.isFinite(j?.retry_after)) e.retryAfter = j.retry_after; } catch {}
+      if (!Number.isFinite(e.retryAfter)) {
+        const h = Number(r.headers?.get?.('retry-after'));
+        if (Number.isFinite(h)) e.retryAfter = h;
+      }
       throw e;
     }
     try { return JSON.parse(text); }
@@ -171,7 +177,16 @@ const DISCORD_MAX_REPLY = 8000;   // garde-fou si plusieurs réponses s'enchaîn
 const DISCORD_POLL_MS = 3000;
 let discordBotId = null;
 let discordBotToken = null;
+let discordGuildsCache = { at: 0, list: [] };
 let discordChannelsCache = { at: 0, list: [] };
+
+// Serveurs où le bot est membre. Cache 60 s : évite de marteler l'API quand on relance /discord.
+async function discordGuilds(signal) {
+  if (Date.now() - discordGuildsCache.at < 60000) return discordGuildsCache.list;
+  const guilds = await discordHttp('/users/@me/guilds', { signal });
+  discordGuildsCache = { at: Date.now(), list: Array.isArray(guilds) ? guilds : [] };
+  return discordGuildsCache.list;
+}
 
 const discordCfg = () => {
   const d = getDiscord();
@@ -181,13 +196,24 @@ const discordCfg = () => {
 
 async function discordHttp(path, { method = 'GET', body, signal } = {}) {
   const d = discordCfg();
-  return http(DISCORD_API + path, {
-    method, signal,
-    timeoutMs: 15000,
-    timeoutMsg: 'Discord ne répond pas (15s)',
-    headers: { Authorization: `Bot ${d.token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
-    body: body ? JSON.stringify(body) : undefined
-  });
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await http(DISCORD_API + path, {
+        method, signal,
+        timeoutMs: 15000,
+        timeoutMsg: 'Discord ne répond pas (15s)',
+        headers: { Authorization: `Bot ${d.token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+        body: body ? JSON.stringify(body) : undefined
+      });
+    } catch (e) {
+      if (e.status === 429 && attempt < 2) {
+        await new Promise(r => setTimeout(r, Math.min(10000, Math.max(1000, (e.retryAfter || 1.5) * 1000))));
+        continue;
+      }
+      if (e.status === 429) throw new Error('Discord limite le rythme (429) : attends quelques secondes, puis réessaie.');
+      throw e;
+    }
+  }
 }
 
 async function discordMe(signal) {
@@ -202,9 +228,9 @@ async function discordMe(signal) {
 // Salons texte accessibles au bot : [{ id, name, guild }]. Cache 2 min.
 async function discordChannels(signal) {
   if (discordChannelsCache.list.length && Date.now() - discordChannelsCache.at < 120000) return discordChannelsCache.list;
-  const guilds = await discordHttp('/users/@me/guilds', { signal });
+  const guilds = await discordGuilds(signal);
   const list = [];
-  for (const g of Array.isArray(guilds) ? guilds : []) {
+  for (const g of guilds) {
     const chans = await discordHttp(`/guilds/${g.id}/channels`, { signal });
     for (const c of Array.isArray(chans) ? chans : []) {
       if (c.type === 0) list.push({ id: String(c.id), name: c.name, guild: g.name });
@@ -220,7 +246,7 @@ async function discordChannels(signal) {
 // les confusions entre applications (token d'une app, invitation faite depuis une autre).
 export async function discordStatus(signal) {
   const me = await discordHttp('/users/@me', { signal });
-  const guilds = await discordHttp('/users/@me/guilds', { signal });
+  const guilds = await discordGuilds(signal);
   const chans = await discordChannels(signal);
   let appId = '';
   try { appId = Buffer.from((discordCfg().token || '').split('.')[0], 'base64').toString('utf-8').replace(/[^0-9]/g, ''); } catch {}

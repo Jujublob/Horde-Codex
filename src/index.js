@@ -257,20 +257,39 @@ async function addProvider(args) {
 }
 
 // ---------- Discord : réponses humaines depuis un salon, au lieu d'une IA ----------
-function showDiscord() {
+async function showDiscord() {
   const d = getDiscord();
   if (!d) {
     console.log('Discord : non configuré. /discord <token du bot> pour connecter un salon (les réponses viennent d’humains).');
     return;
   }
   console.log(`Discord : connecté (token ${maskKey(d.token)}) · délai d’attente : ${d.timeout || 300}s`);
+  try {
+    const st = await discordStatus();
+    console.log(chalk.gray(`  Bot : « ${st.botName} » · application ID : ${st.appId || '(indéterminable)'}`));
+    if (!st.guilds) {
+      if (st.appId) {
+        console.log(chalk.yellow('  ⚠ Ce bot n’est membre d’AUCUN serveur. Ouvre cette URL et finalise l’invitation (Choisir le serveur → Continuer → Autoriser) :'));
+        console.log(chalk.hex('#5865f2')(`  https://discord.com/oauth2/authorize?client_id=${st.appId}&scope=bot&permissions=68608`));
+      } else {
+        console.log(chalk.yellow('  ⚠ Ce bot n’est membre d’aucun serveur : génère l’URL d’invitation (OAuth2 → URL Generator, scope bot).'));
+      }
+    } else if (!st.channels) {
+      console.log(chalk.yellow(`  ⚠ Membre de ${st.guilds} serveur(s) (${st.guildNames.join(', ')}) mais aucun salon texte visible : ré-invite avec View Channels.`));
+      if (st.appId) console.log(chalk.gray(`  https://discord.com/oauth2/authorize?client_id=${st.appId}&scope=bot&permissions=68608`));
+    } else {
+      console.log(chalk.green(`  ✔ ${st.channels} salon(s) accessible(s) sur ${st.guilds} serveur(s) (${st.guildNames.join(', ')})`));
+    }
+  } catch (e) {
+    console.log(chalk.yellow(`  ⚠ Test de connexion échoué : ${e.message}`));
+  }
   console.log(chalk.gray('  Salons : /live discord · Utiliser : /use discord <serveur/salon> ou /use discord <id du salon>'));
 }
 
 async function discordCommand(arg) {
   const tokens = arg.trim().split(/\s+/).filter(Boolean);
   const d = getDiscord();
-  if (!tokens.length) return showDiscord();
+  if (!tokens.length) return await showDiscord();
   const sub = tokens[0].toLowerCase();
   if (sub === 'off') {
     setDiscord(null);

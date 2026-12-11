@@ -12,6 +12,7 @@ import { expand, run } from './exec.js';
 import { getHordeKey, getSearchKey, setHordeKey, setSearchKey, keySource, maskKey, setFavorites, getProviders, getProvider, setProvider, removeProvider, getLastModel, setLastModel, getDiscord, setDiscord, isProvider } from './settings.js';
 import { S, rl, ask, askAI, askRaw, showModels, saveSession, loadSession, initConversations, resumeCommand, newConversationCommand, delConvCommand, pickStrongest, interrupt, refreshSystem, maybeWarnCloud, createAgent, getAllAgents, stopAgent, resumeAgent, clearSharedMemoryCommand, createSupervisor, sendMessageToAgent, showAgentCommand, grantAgentAuto, setAgentApproval, supervisorAllow, supervisorDeny, setAgentUserControl } from './agent.js';
 import { listModels, discordStatus } from './api.js';
+import { startPont, stopPont, pontOn, pontStatus, pontSecondModel, setPontSecondModel } from './pont.js';
 import { PRESETS, PRESET_ALIASES, parseRef, makeRef, iconFor } from './models.js';
 import { memoryPath, globalMemoryPath } from './convos.js';
 
@@ -347,6 +348,33 @@ async function discordCommand(arg) {
   }
 }
 
+// ---------- Pont Discord (/pont) : Blobot répond aux humains des salons « ai » ----------
+async function pontCommand(arg) {
+  const [sub, ...rest] = arg.trim().split(/\s+/).filter(Boolean);
+  if (sub === 'off') { stopPont(); return; }
+  if (sub === '2') {
+    const val = rest.join(' ').trim();
+    if (!val) {
+      const m2 = pontSecondModel();
+      return console.log(m2 ? `Modèle 2 du pont : ${label(m2)}` : 'Modèle 2 du pont : automatique (un autre favori que le modèle courant). /pont2 <n°|fournisseur modèle> pour fixer.');
+    }
+    const ref = /^\d+$/.test(val) ? S.models[+val - 1] : (refFromArgs(val.split(/\s+/)) || val);
+    setPontSecondModel(ref);
+    return console.log(chalk.green(`✔ Modèle 2 du pont : ${label(ref)}`));
+  }
+  if (sub) return console.log(chalk.red('Usage : /pont (démarrer), /pont 2 <n°|fournisseur modèle> (modèle 2), /pont off'));
+  if (pontOn()) {
+    const st = pontStatus();
+    return console.log(chalk.hex('#5865f2')(`🌉 Pont actif : ${st.chans.join(', ')} · modèles : ${st.models.join(' + ')} · en cours : ${st.busy}, en file : ${st.queue}. /pont off pour arrêter.`));
+  }
+  try {
+    await startPont();
+    const st = pontStatus();
+    console.log(chalk.green.bold(`✔ Pont démarré : écris « blobot » (ou @Blobot) dans ${st.chans.join(', ')} → le bot répond.`));
+    console.log(chalk.gray(`  Modèles : ${st.models.join(' + ')} (2 demandes simultanées max, jamais le même modèle). Modèle 2 : /pont 2 <n°|fournisseur modèle>. Arrêter : /pont off`));
+  } catch (e) { console.log(chalk.red(`Pont impossible : ${e.message}`)); stopPont(); }
+}
+
 async function apiCommand(arg) {
   const [sub, ...rest] = arg.trim().split(/\s+/).filter(Boolean);
   if (!sub || sub === 'list') return showProviders();
@@ -535,6 +563,8 @@ async function command(input) {
   }
   else if (input === '/api' || input.startsWith('/api ')) await apiCommand(input.slice(4));
   else if (input === '/discord' || input.startsWith('/discord ')) await discordCommand(input.slice(8));
+  else if (input === '/pont' || input.startsWith('/pont ')) await pontCommand(input.slice(5));
+  else if (input === '/pont2' || input.startsWith('/pont2 ')) await pontCommand('2 ' + input.slice(6).trim());
   else if (input === '/apihorde' || input.startsWith('/apihorde ')) keyCommand('horde', input.slice(9));
   else if (input === '/apisearch' || input.startsWith('/apisearch ')) keyCommand('search', input.slice(10));
   else if (input.startsWith('/cd ')) {

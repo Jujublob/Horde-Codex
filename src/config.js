@@ -63,6 +63,10 @@ export const SIMPLE_PROMPT = [
   DDGR_LINE
 ].join("\n");
 
+// Prompt du pont Discord (/pont) : Blobot discute avec des humains dans un salon. AUCUNE
+// explication terminal/fichiers/agents ici : ce n'est pas le même contexte que la CLI.
+export const PONT_PROMPT = "Tu es Blobot, un bot IA sur Discord. Tu discutes avec des humains dans un salon. Réponds en français (sauf si on te parle une autre langue), de façon claire, concise et naturelle : Discord coupe à 2000 caractères. Tu n'as NI terminal, NI fichiers, NI commandes, NI agents : ne parle jamais d'outils ou de système, réponds simplement comme une personne.";
+
 // ---------- Agents en arrière-plan : capacité annoncée à l'IA (conversation principale ET agents) ----------
 // Convention EXÉCUTÉE par le programme (agent.js) : bloc ```agent pour déléguer, lignes /agent... pour piloter.
 export const AGENTS_PROMPT = [

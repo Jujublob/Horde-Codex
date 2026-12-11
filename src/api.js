@@ -188,7 +188,7 @@ async function discordGuilds(signal) {
   return discordGuildsCache.list;
 }
 
-const discordCfg = () => {
+export const discordCfg = () => {
   const d = getDiscord();
   if (!d) throw new Error('Discord non configuré : /discord <token du bot>');
   return d;
@@ -216,7 +216,7 @@ async function discordHttp(path, { method = 'GET', body, signal } = {}) {
   }
 }
 
-async function discordMe(signal) {
+export async function discordMe(signal) {
   const d = discordCfg();
   if (discordBotId && discordBotToken === d.token) return discordBotId;
   const me = await discordHttp('/users/@me', { signal });
@@ -258,6 +258,27 @@ export async function discordStatus(signal) {
     guildNames: Array.isArray(guilds) ? guilds.map(g => `${g.name} (id ${g.id})`) : [],
     channels: chans.length
   };
+}
+
+// Liste brute des salons texte accessibles [{ id, name, guild }] (cache 2 min) — pour le pont.
+export async function discordListChannels(signal) { return discordChannels(signal); }
+
+// Derniers messages d'un salon (option after : seulement ceux plus récents).
+export async function discordFetchMessages(channelId, { after, limit = 20, signal } = {}) {
+  const q = new URLSearchParams({ limit: String(Math.min(100, Math.max(1, limit))) });
+  if (after) q.set('after', String(after));
+  return discordHttp(`/channels/${channelId}/messages?${q}`, { signal });
+}
+
+// Envoie un message dans un salon (tronqué à la limite Discord).
+export async function discordSend(channelId, content, signal) {
+  return discordHttp(`/channels/${channelId}/messages`, { method: 'POST', body: { content: String(content).slice(0, DISCORD_MAX_CHARS) }, signal });
+}
+
+// Indicateur « … est en train d'écrire » (expire chez Discord après ~10 s : à relancer).
+export async function discordTyping(channelId, signal) {
+  try { await discordHttp(`/channels/${channelId}/typing`, { method: 'POST', signal }); }
+  catch (e) { if (e?.interrupted) throw e; }
 }
 
 async function discordResolveChannel(model, signal) {

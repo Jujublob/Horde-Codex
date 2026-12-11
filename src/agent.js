@@ -659,9 +659,21 @@ function parseAgentSpec(spec) {
   if (tokens.length) {
     const last = tokens[tokens.length - 1].toLowerCase();
     if (last === 'auto' || last === 'safe') { mode = last; tokens.pop(); }
-    if (tokens.length) modelRef = tokens.join(' ');
+    if (tokens.length) modelRef = resolveModelRef(tokens.join(' '));
   }
   return { modelRef, mode };
+}
+
+// Nom de modèle sans @ ni / : si ça correspond au modèle courant ou à un modèle déjà listé
+// (/live), on résout vers la réfs exacte — évite d'envoyer « openai-fast » à AI Horde alors
+// que le modèle courant est polli:openai-fast. Sinon on laisse tel quel (modèle Horde).
+function resolveModelRef(name) {
+  if (/@|\//.test(name)) return name;
+  const low = name.toLowerCase();
+  const bare = (r) => parseRef(r).model.split('/').pop().toLowerCase();
+  if (bare(S.model) === low || parseRef(S.model).model.toLowerCase() === low) return S.model;
+  const hit = S.models.find(r => bare(r) === low || parseRef(r).model.toLowerCase() === low);
+  return hit || name;
 }
 
 // Photo de tous les agents, en texte brut (renvoyée au modèle qui demande /agents)
@@ -751,7 +763,7 @@ export async function processAgentControl(reply, fromAgent) {
   for (const d of directives) {
     if (d.type === 'list') { feedback.push(`[État des agents :\n${agentsReport()}]`); continue; }
     if (d.type === 'cmd') { feedback.push(await runReadCmd(d.cmd)); continue; }
-    if (d.type === 'new') { spawn(d.task, d.model, d.mode); continue; }
+    if (d.type === 'new') { spawn(d.task, resolveModelRef(d.model), d.mode); continue; }
     const target = agents.get(d.id);
     if (!target) { feedback.push(`[Agent #${d.id} introuvable.]`); continue; }
     if (fromAgent && target.id === fromAgent.id) { feedback.push('[Refusé : un agent ne peut pas agir sur lui-même via commande.]'); continue; }
@@ -916,6 +928,18 @@ export function showAgentCommand(id) {
   if (a.pendingAction) console.log(chalk.yellow(`  ⏸ Action en attente (${a.pendingFor || 'utilisateur'}) : ${a.pendingAction.kind === 'bash' ? a.pendingAction.code.split('\n')[0] : a.pendingAction.path}`));
 }
 
+// Compte à rebours d'un agent en attente de sa limite d'API ; false si l'agent a été arrêté ou
+// mis en pause entre-temps (/stop, /agent stop, validation demandée...).
+async function agentCountdown(sec, agent) {
+  for (let s = sec; s > 0; s--) {
+    if (agent.status !== 'running') return false;
+    process.stdout.write(chalk.yellow(`\r\u23f3 [Agent ${agent.id}] limite d'API : reprise dans ${s}s   `));
+    await new Promise(r => setTimeout(r, 1000));
+  }
+  process.stdout.write('\r' + ' '.repeat(50) + '\r');
+  return agent.status === 'running';
+}
+
 // Boucle asynchrone d'un agent : appelle son modèle, exécute ses blocs, LUI RENVOIE les résultats
 // (sans ça l'agent travaillerait à l'aveugle), et continue jusqu'à TERMINÉ, pause ou erreur.
 async function runAgentLoop(agent) {
@@ -942,9 +966,21 @@ async function runAgentLoop(agent) {
       }
       agent.ctrl = new AbortController();
       let reply;
-      try { reply = (await chat(agent.modelRef, agent.messages, agent.ctrl.signal)).text; }
+      try {
+        // Limite d'API (402/429, ex : Pollinations 1 réponse/45 s) : attente + réessai automatique
+        // au lieu de mettre l'agent en pause. 5 essais max, au-delà l'erreur remonte normalement.
+        for (let attempt = 0; ; attempt++) {
+          try { reply = (await chat(agent.modelRef, agent.messages, agent.ctrl.signal)).text; break; }
+          catch (err) {
+            const waitS = retrySeconds(err);
+            const limited = [402, 429].includes(err?.status) || /free limit|rate limit/i.test(err?.message || '');
+            if (!limited || waitS <= 0 || waitS > 180 || attempt >= 4 || agent.status !== 'running') throw err;
+            if (!(await agentCountdown(waitS, agent))) break;
+          }
+        }
+      }
       finally { agent.ctrl = null; }
-      if (agent.status !== 'running') break; // arrêté pendant l'appel
+      if (agent.status !== 'running') break; // arrêté pendant l'appel ou l'attente
       if (!reply) throw new Error('Réponse vide.');
       agent.messages.push({ role: 'assistant', content: reply });
       addMessageToConv(agent.convId, 'assistant', `[Agent ${agent.id}] ${reply}`);

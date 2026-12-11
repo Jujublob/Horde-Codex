@@ -130,6 +130,9 @@ export function help(favs = []) {
   row('/discord timeout <sec>', "Délai max d'attente d'une réponse (défaut 300)");
   row('/discord mention <id>', 'Précéder chaque message d\'une mention <@id> (off = retirer)');
   row('/discord off', 'Déconnecter Discord');
+  row('/pont', 'Blobot répond aux « blobot » écrits dans les salons nommés ai');
+  row('/pont 2 <n°|modèle>', 'Modèle du pont pour les 2es réponses simultanées');
+  row('/pont off', 'Arrêter le pont');
 
   section('Mode');
   row('/assistant', 'Bascule : juste parler + chercher (ddgr), sans accès au système');

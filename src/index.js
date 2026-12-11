@@ -297,12 +297,19 @@ async function discordCommand(arg) {
     const st = await discordStatus();
     console.log(chalk.gray(`  Bot : « ${st.botName} » · application ID : ${st.appId || '(indéterminable)'}`));
     if (!st.guilds) {
-      console.log(chalk.yellow('⚠ Token valide, mais CE bot n\'est membre d\'AUCUN serveur. Deux causes possibles :'));
-      console.log(chalk.gray(`  1) Le bot qui apparaît dans ton serveur s\'appelle autrement que « ${st.botName} » → c\'est une AUTRE application : le token tapé dans /discord vient d\'une app, l\'invitation d\'une autre. Refais l\'invitation depuis l\'application ID ${st.appId || 'du token'} (celle de l\'onglet Bot où tu as copié le token).`));
-      console.log(chalk.gray('  2) Aucun bot dans la liste des membres du serveur → l\'invitation n\'a pas été finalisée, ou sans le scope « bot » (applications.commands seul ne fait pas entrer le bot). Réinvite avec CE scope coché, puis Autoriser (et le captcha).'));
+      console.log(chalk.yellow('⚠ Token valide, mais CE bot n\'est membre d\'AUCUN serveur.'));
+      if (st.appId) {
+        console.log(chalk.cyan.bold('\n  Ouvre cette URL et finalise l\'invitation (Choisir le serveur → Continuer → Autoriser) :'));
+        console.log(chalk.hex('#5865f2')(`  https://discord.com/oauth2/authorize?client_id=${st.appId}&scope=bot&permissions=68608`));
+        console.log(chalk.gray('  (URL prête à l\'emploi : scope bot + View Channels / Send Messages / Read Message History)'));
+      } else {
+        console.log(chalk.gray('  OAuth2 → URL Generator, coche le scope « bot » + View Channels, Send Messages, Read Message History, ouvre l\'URL générée, choisis le serveur, Autoriser.'));
+      }
+      console.log(chalk.gray(`  Après « Autoriser », un bot nommé « ${st.botName} » doit apparaître (hors ligne) dans la liste des membres du serveur. Puis relance /live discord.`));
     } else if (!st.channels) {
       console.log(chalk.yellow(`⚠ Le bot est membre de ${st.guilds} serveur(s) (${st.guildNames.join(', ')}) mais n\'y voit aucun salon texte.`));
-      console.log(chalk.gray('  Ré-invite-le avec la permission View Channels (OAuth2 → URL Generator), ou vérifie les permissions par rôle dans les paramètres du serveur.'));
+      if (st.appId) console.log(chalk.gray(`  Ré-invite-le avec les permissions manquantes : https://discord.com/oauth2/authorize?client_id=${st.appId}&scope=bot&permissions=68608`));
+      console.log(chalk.gray('  Ou vérifie les permissions par rôle dans les paramètres du serveur.'));
     } else {
       console.log(chalk.green(`✔ Connecté : ${st.channels} salon(s) sur ${st.guilds} serveur(s) (${st.guildNames.join(', ')}). /live discord pour la liste, puis /use discord <serveur/salon>.`));
     }

@@ -226,9 +226,10 @@ export async function discordStatus(signal) {
   try { appId = Buffer.from((discordCfg().token || '').split('.')[0], 'base64').toString('utf-8').replace(/[^0-9]/g, ''); } catch {}
   return {
     botName: me.username || me.id || '?',
+    botId: me.id || '',
     appId,
     guilds: Array.isArray(guilds) ? guilds.length : 0,
-    guildNames: Array.isArray(guilds) ? guilds.map(g => g.name) : [],
+    guildNames: Array.isArray(guilds) ? guilds.map(g => `${g.name} (id ${g.id})`) : [],
     channels: chans.length
   };
 }

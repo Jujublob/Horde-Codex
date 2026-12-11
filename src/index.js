@@ -266,14 +266,11 @@ async function showDiscord() {
   console.log(`Discord : connecté (token ${maskKey(d.token)}) · délai d’attente : ${d.timeout || 300}s`);
   try {
     const st = await discordStatus();
-    console.log(chalk.gray(`  Bot : « ${st.botName} » · application ID : ${st.appId || '(indéterminable)'}`));
+    console.log(chalk.gray(`  Bot : « ${st.botName} » · id du bot : ${st.botId || '?'} · application ID : ${st.appId || '(indéterminable)'}`));
     if (!st.guilds) {
-      if (st.appId) {
-        console.log(chalk.yellow('  ⚠ Ce bot n’est membre d’AUCUN serveur. Ouvre cette URL et finalise l’invitation (Choisir le serveur → Continuer → Autoriser) :'));
-        console.log(chalk.hex('#5865f2')(`  https://discord.com/oauth2/authorize?client_id=${st.appId}&scope=bot&permissions=68608`));
-      } else {
-        console.log(chalk.yellow('  ⚠ Ce bot n’est membre d’aucun serveur : génère l’URL d’invitation (OAuth2 → URL Generator, scope bot).'));
-      }
+      console.log(chalk.yellow(`  ⚠ Selon l’API Discord, CE bot (id ${st.botId || st.appId || '?'}) n’est membre d’AUCUN serveur.`));
+      if (st.appId) console.log(chalk.cyan.bold(`  URL d’invitation pour CE bot : https://discord.com/oauth2/authorize?client_id=${st.appId}&scope=bot&permissions=68608`));
+      console.log(chalk.gray('  Vérification décisive : dans ton serveur, clic droit sur le bot présent dans la liste des membres → Copier l’identifiant du membre. Si cet identifiant ≠ l’id du bot affiché ci-dessus, le bot du serveur vient d’une AUTRE application (même nom ≠ même app).'));
     } else if (!st.channels) {
       console.log(chalk.yellow(`  ⚠ Membre de ${st.guilds} serveur(s) (${st.guildNames.join(', ')}) mais aucun salon texte visible : ré-invite avec View Channels.`));
       if (st.appId) console.log(chalk.gray(`  https://discord.com/oauth2/authorize?client_id=${st.appId}&scope=bot&permissions=68608`));

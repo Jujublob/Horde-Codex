@@ -215,6 +215,13 @@ async function discordChannels(signal) {
 }
 
 // model : identifiant numérique du salon, « serveur/salon » ou « salon » (unique uniquement)
+// Diagnostic : { guilds, channels } — distingue « bot dans aucun serveur » de « aucun salon visible »
+export async function discordStatus(signal) {
+  const guilds = await discordHttp('/users/@me/guilds', { signal });
+  const chans = await discordChannels(signal);
+  return { guilds: Array.isArray(guilds) ? guilds.length : 0, channels: chans.length };
+}
+
 async function discordResolveChannel(model, signal) {
   const s = String(model || '').trim().toLowerCase().replace(/^#/, '');
   if (/^\d+$/.test(s)) return { id: s, label: s };

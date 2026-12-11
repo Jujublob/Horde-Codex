@@ -11,7 +11,7 @@ import { banner, help } from './ui.js';
 import { expand, run } from './exec.js';
 import { getHordeKey, getSearchKey, setHordeKey, setSearchKey, keySource, maskKey, setFavorites, getProviders, getProvider, setProvider, removeProvider, getLastModel, setLastModel, getDiscord, setDiscord, isProvider } from './settings.js';
 import { S, rl, ask, askAI, askRaw, showModels, saveSession, loadSession, initConversations, resumeCommand, newConversationCommand, delConvCommand, pickStrongest, interrupt, refreshSystem, maybeWarnCloud, createAgent, getAllAgents, stopAgent, resumeAgent, clearSharedMemoryCommand, createSupervisor, sendMessageToAgent, showAgentCommand, grantAgentAuto, setAgentApproval, supervisorAllow, supervisorDeny, setAgentUserControl } from './agent.js';
-import { listModels } from './api.js';
+import { listModels, discordStatus } from './api.js';
 import { PRESETS, PRESET_ALIASES, parseRef, makeRef, iconFor } from './models.js';
 import { memoryPath, globalMemoryPath } from './convos.js';
 
@@ -294,8 +294,16 @@ async function discordCommand(arg) {
   setDiscord({ token: tokens[0], timeout: 300 });
   console.log(chalk.green(`✔ Token enregistré (${maskKey(tokens[0])}) : conservé après les mises à jour. Test de connexion…`));
   try {
-    const salons = await listModels('discord');
-    console.log(chalk.green(`✔ Connecté : ${salons.length} salon(s) accessible(s). /live discord pour les voir, puis /use discord <serveur/salon>.`));
+    const st = await discordStatus();
+    if (!st.guilds) {
+      console.log(chalk.yellow('⚠ Token valide, mais le bot n\'est membre d\'AUCUN serveur.'));
+      console.log(chalk.gray('  Il manque l\'invitation : sur discord.com/developers → ton application → OAuth2 → URL Generator, coche le scope « bot » (+ permissions Send Messages et Read Message History), ouvre l\'URL générée, choisis ton serveur et clique Autoriser. Puis relance /live discord.'));
+    } else if (!st.channels) {
+      console.log(chalk.yellow(`⚠ Le bot est membre de ${st.guilds} serveur(s) mais n\'y voit aucun salon texte.`));
+      console.log(chalk.gray('  Ré-invite-le avec la permission View Channels (OAuth2 → URL Generator), ou vérifie les permissions par rôle dans les paramètres du serveur.'));
+    } else {
+      console.log(chalk.green(`✔ Connecté : ${st.channels} salon(s) accessible(s). /live discord pour les voir, puis /use discord <serveur/salon>.`));
+    }
   } catch (e) {
     console.log(chalk.yellow(`⚠ Test échoué : ${e.message}`));
     console.log(chalk.gray('  Le token est conservé. Vérifie-le sur discord.com/developers (onglet Bot), ou refais /discord off puis /discord <token>.'));

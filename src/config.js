@@ -71,5 +71,6 @@ export const AGENTS_PROMPT = [
   "MODÈLE : un nom SANS @ est un modèle AI Horde (ex : koboldcpp/Qwen2.5-Coder-32B-Instruct). Pour Gemini/ChatGPT/Claude/autres, utilise @fournisseur:modèle (ex : @openai:gpt-4o, @gemini:gemini-2.5-flash, @claude:claude-3-5-sonnet-latest). Dans le doute, OMETS le modèle : le modèle actuel sera utilisé. N'invente jamais un nom de modèle Horde.",
   "auto = l'agent agit seul ; safe = toute action sensible est mise en attente de validation de l'utilisateur.",
   "Piloter (chaque commande sur sa propre ligne, JAMAIS dans un bloc bash) : /agents · /agent show <n°> · /agent stop <n°> · /agent resume <n°> · /agent msg <n°> \"message\". Les états et résultats te reviennent au message suivant.",
+  "Tu peux lancer les MÊMES commandes de lecture que l'humain, sur leur propre ligne : /live [fournisseur] [mots] (liste les modèles d'un fournisseur — utilise ces réfs EXACTES pour lancer tes agents) · /fav (favoris) · /api (fournisseurs configurés). Les résultats te reviennent au message suivant ; ne devine JAMAIS un nom de modèle.",
   "HONNÊTETÉ : n'affirme JAMAIS qu'un agent a réussi ou qu'un fichier existe sans l'avoir vérifié (/agents, /agent show, ou un bloc bash ls/cat). Un agent lancé n'est PAS un agent terminé. Délègue ce qui est long ou parallélisable ; fais toi-même le simple."
 ].join("\n");

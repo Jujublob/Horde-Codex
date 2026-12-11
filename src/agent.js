@@ -6,7 +6,7 @@ import chalk from 'chalk';
 import { exec } from 'child_process';
 import { searchWeb } from './search_tool.js';
 import { FAVORITES, MAX_STEPS, NON_HORDE_MAX_STEPS } from './config.js';
-import { getFavorites, getSearchKey, getProviders, getLastModel, setLastModel, SETTINGS_FILE } from './settings.js';
+import { getFavorites, getSearchKey, getProviders, getDiscord, isProvider, getLastModel, setLastModel, SETTINGS_FILE } from './settings.js';
 import { chat, liveModels, listModels } from './api.js';
 import { parseRef, makeRef, shortName, iconFor } from './models.js';
 import { spinner, printReply } from './ui.js';
@@ -84,8 +84,9 @@ export async function showModels({ provider = 'horde', filter = '', unavailable 
     let list = await listModels(provider);
     const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
     if (words.length) list = list.filter(m => words.every(w => m.toLowerCase().includes(w)));
-    if (!list.length) return console.log(chalk.red(words.length ? `Aucun modèle ne correspond à « ${filter} ».` : 'Aucun modèle disponible.'));
-    S.models = list.slice(0, LIST_MAX).map(m => makeRef(provider, m));
+    if (!list.length) { console.log(chalk.red(words.length ? `Aucun modèle ne correspond à « ${filter} ».` : 'Aucun modèle disponible.')); return []; }
+    const refs = list.map(m => makeRef(provider, m));
+    S.models = refs.slice(0, LIST_MAX);
     const where = provider === 'horde' ? 'AI Horde (en ligne)' : provider;
     console.log(chalk.cyan.bold(unavailable ? '\n⚠ Modèle indisponible. Choisis avec /use <n> :' : `\n🟢 Modèles ${where}${words.length ? ` · « ${filter} »` : ''} :`));
     S.models.forEach((ref, i) => {
@@ -94,7 +95,8 @@ export async function showModels({ provider = 'horde', filter = '', unavailable 
     });
     if (list.length > LIST_MAX) console.log(chalk.gray(`  … ${list.length - LIST_MAX} autres : affine avec /live ${provider} <mot>`));
     console.log(chalk.gray('  Choisir : /use <n°>'));
-  } catch (e) { console.log(chalk.red(`Liste des modèles : ${e.message}`)); }
+    return refs;
+  } catch (e) { console.log(chalk.red(`Liste des modèles : ${e.message}`)); return []; }
 }
 
 async function confirm(q) {
@@ -243,13 +245,13 @@ function doCd(dir) {
 // petits modèles) est redirigé vers le contrôle d'agents au lieu d'être exécuté comme commande shell.
 function isAgentDirectiveText(code) {
   const t = code.trim();
-  return /^\/agents?$/.test(t) || /^\/agent\s/.test(t) || /^\/supervise\s/.test(t);
+  return /^\/agents?$/.test(t) || /^\/agent\s/.test(t) || /^\/supervise\s/.test(t) || /^\/(live|fav|api)(\s|$)/.test(t);
 }
 
 async function doCmd(b) {
   // Redirection des directives d'agents mises par erreur dans un bloc bash.
   if (isAgentDirectiveText(b.code)) {
-    for (const f of processAgentControl(b.code, null)) S.pending.push(f);
+    for (const f of await processAgentControl(b.code, null)) S.pending.push(f);
     return;
   }
   const isDdgr = /^\s*ddgr\b/.test(b.code);
@@ -299,7 +301,7 @@ async function handleBlocks(reply) {
   await doSearches(reply);
   // Délégation / supervision d'agents demandée par l'IA dans sa réponse :
   // blocs ```agent (lancer) et lignes /agents, /agent stop|resume|msg|new|auto|valid|allow|deny|user|show.
-  for (const f of processAgentControl(reply, null)) S.pending.push(f);
+  for (const f of await processAgentControl(reply, null)) S.pending.push(f);
   for (const b of extractBlocks(reply)) {
     if (S.stopped) break;
     if (b.type === 'file') await doFile(b);
@@ -688,10 +690,37 @@ function agentDepth(a) {
   return d;
 }
 
+// Commandes de lecture exécutables par l'IA comme par l'humain (/live, /fav, /api) : l'utilisateur
+// voit le même affichage, et le résultat est renvoyé à l'IA au message suivant. Lecture seule.
+async function runReadCmd(cmd) {
+  const [name, ...rest] = cmd.trim().split(/\s+/);
+  const arg = rest.join(' ');
+  if (name === '/live') {
+    const parts = arg.split(/\s+/).filter(Boolean);
+    let provider = 'horde', filter = arg;
+    if (parts.length && isProvider(parts[0].toLowerCase())) { provider = parts[0].toLowerCase(); filter = parts.slice(1).join(' '); }
+    const refs = await showModels({ provider, filter });
+    if (!refs.length) return `[Aucun modèle trouvé${filter ? ` pour « ${filter} »` : ''}. Réessaie avec d'autres mots ou un autre fournisseur (/api pour la liste).]`;
+    const lines = refs.slice(0, 30).map(r => '- ' + r);
+    return `[Modèles ${provider} disponibles (réfs EXACTES à utiliser telles quelles pour lancer des agents) :\n${lines.join('\n')}${refs.length > 30 ? `\n… ${refs.length - 30} autres : affine avec /live ${provider} <mot>` : ''}]`;
+  }
+  if (name === '/fav') {
+    if (arg) return "[Usage IA : /fav seul (liste). Seul l'utilisateur modifie les favoris.]";
+    return `[Favoris (réfs EXACTES utilisables pour lancer des agents) :\n${S.favs.map(f => '- ' + f).join('\n')}]`;
+  }
+  if (name === '/api') {
+    if (arg && arg !== 'list') return '[Usage IA : /api seul (liste des fournisseurs).]';
+    const ids = Object.keys(getProviders());
+    const discord = getDiscord()?.token ? ', discord (salons Discord)' : '';
+    return `[Fournisseurs disponibles : horde (AI Horde, défaut)${discord}${ids.length ? ', ' + ids.join(', ') : ''}. Voir les modèles d'un fournisseur : /live <fournisseur> [mots].]`;
+  }
+  return `[Commande non permise à l'IA : ${cmd}]`;
+}
+
 // Exécute les demandes de délégation / supervision trouvées dans une réponse d'IA.
 // fromAgent = null → conversation principale ; sinon l'agent auteur (ne peut pas agir sur lui-même).
 // Retourne des messages de résultat à réinjecter dans la conversation de l'auteur.
-function processAgentControl(reply, fromAgent) {
+export async function processAgentControl(reply, fromAgent) {
   const feedback = [];
   const blocks = [...reply.matchAll(/```agent(?::([^\n]+))?\n([\s\S]*?)```/g)];
   const directives = [];
@@ -704,6 +733,7 @@ function processAgentControl(reply, fromAgent) {
     else if ((m = /^\/agent\s+msg\s+(\d+)\s+(.+)$/i.exec(l))) directives.push({ type: 'msg', id: +m[1], text: m[2].replace(/^"|"$/g, '') });
     else if ((m = /^\/agent\s+new\s+(\S+)\s+(auto|safe)\s+(.+)$/i.exec(l))) directives.push({ type: 'new', model: m[1], mode: m[2].toLowerCase(), task: m[3].replace(/^"|"$/g, '') });
     else if ((m = /^\/agent\s+(auto|valid|allow|deny|user|show)\s+(\d+)\s*$/i.exec(l))) directives.push({ type: 'sup', op: m[1].toLowerCase(), id: +m[2] });
+    else if (/^\/(live|fav|api)(\s|$)/.test(l)) directives.push({ type: 'cmd', cmd: l });
   }
   if (!blocks.length && !directives.length) return feedback;
   if (!fromAgent && S.simple) return ['[Délégation ignorée : le mode assistant est actif, aucun accès au système. /assistant pour repasser en mode agent complet.]'];
@@ -720,6 +750,7 @@ function processAgentControl(reply, fromAgent) {
   }
   for (const d of directives) {
     if (d.type === 'list') { feedback.push(`[État des agents :\n${agentsReport()}]`); continue; }
+    if (d.type === 'cmd') { feedback.push(await runReadCmd(d.cmd)); continue; }
     if (d.type === 'new') { spawn(d.task, d.model, d.mode); continue; }
     const target = agents.get(d.id);
     if (!target) { feedback.push(`[Agent #${d.id} introuvable.]`); continue; }
@@ -919,7 +950,7 @@ async function runAgentLoop(agent) {
       addMessageToConv(agent.convId, 'assistant', `[Agent ${agent.id}] ${reply}`);
       const feedback = [];
       // 1) Délégation / supervision (blocs agent + lignes /agent...)
-      feedback.push(...processAgentControl(reply, agent));
+      feedback.push(...(await processAgentControl(reply, agent)));
       // Phrase d'avancement : première ligne non vide hors bloc (une seule phrase affichée)
       const phrase = (reply.trim().split('\n').find(l => l.trim() && !l.trim().startsWith('```')) || 'Action…').trim().slice(0, 100);
       // 2) Blocs file: et bash, avec garde-fous + régime de supervision
@@ -927,7 +958,7 @@ async function runAgentLoop(agent) {
         if (agent.status !== 'running') break;
         if (b.type === 'file') { await agentFileBlock(agent, b, feedback); continue; }
         // Directive d'agents mise par erreur dans un bloc bash → contrôle d'agents, pas shell.
-        if (isAgentDirectiveText(b.code)) { feedback.push(...processAgentControl(b.code, agent)); continue; }
+        if (isAgentDirectiveText(b.code)) { feedback.push(...(await processAgentControl(b.code, agent))); continue; }
         if (/(node\s+|\.\/)index\.js/.test(b.code)) { feedback.push('[Refusé : node index.js relance ce CLI interactif. Utilise node --check index.js.]'); continue; }
         const danger = isDangerous(b.code);
         const secret = /\.horde_settings/.test(b.code);

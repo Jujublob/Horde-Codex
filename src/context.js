@@ -1,7 +1,7 @@
 import fs from 'fs';
 import os from 'os';
-import { SYSTEM_PROMPT, SYSTEM_PROMPT_CLOUD, SEARCH_PROMPT, SIMPLE_PROMPT, AGENTS_PROMPT, FAVORITES } from './config.js';
-import { getSearchKey, getFavorites } from './settings.js';
+import { SYSTEM_PROMPT, SYSTEM_PROMPT_CLOUD, SEARCH_PROMPT, SIMPLE_PROMPT, AGENTS_PROMPT } from './config.js';
+import { getSearchKey } from './settings.js';
 import { globalMemoryPath, memoryPath, sharedMemoryPath } from './convos.js';
 
 // Conversation active (fixée au lancement / après /resume ou /new) : c'est elle qui détermine
@@ -37,8 +37,7 @@ export function buildSystem(provider = 'horde', simple = false, isAgent = false)
   // 2) Contexte essentiel (dossier + accès) : priorité haute, jamais coupé.
   const cwd = process.cwd();
   const essential = `Dossier courant : ${cwd}\n` +
-    "ACCES : tu peux lire et modifier TOUS les fichiers de l'utilisateur, pas seulement le dossier courant. Utilise des chemins absolus. Home : " + os.homedir() + ". Pour explorer, lance ls ~ ou find ~ -maxdepth 2, ne te limite jamais au dossier courant.\n" +
-    "Réfs EXACTES de modèles Horde valides (à utiliser telles quelles pour les agents, ne jamais en inventer) : " + getFavorites(FAVORITES).join(' ; ');
+    "ACCES : tu peux lire et modifier TOUS les fichiers de l'utilisateur, pas seulement le dossier courant. Utilise des chemins absolus. Home : " + os.homedir() + ". Pour explorer, lance ls ~ ou find ~ -maxdepth 2, ne te limite jamais au dossier courant.";
 
   // 3) Mémoires : priorité moyenne. On leur alloue l'espace restant après core+essentiel, en
   //    réservant une marge pour les listings et la date. Chaque mémoire est plafonnée.

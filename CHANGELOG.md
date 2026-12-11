@@ -2,6 +2,11 @@
 
 
 
+## 1.12.1 — L'IA voit les modèles de toutes les plateformes, comme un humain
+- **Commandes de lecture exécutables par l'IA** (`agent.js`) : l'IA peut lancer `/live [fournisseur] [mots]`, `/fav` et `/api` sur sa propre ligne, exactement comme l'utilisateur. Elle voit la même sortie à l'écran, et le résultat (réfs de modèles EXACTES, favoris, fournisseurs configurés) lui revient au message suivant — elle n'a plus jamais à deviner un nom de modèle pour lancer un agent. Lecture seule : `/fav add|del`, `/use` et les modifications restent réservées à l'humain.
+- **Prompt allégé** (`context.js`, `config.js`) : la liste statique des modèles favoris injectée dans le prompt système est supprimée — remplacée par la capacité ci-dessus (une seule ligne dans AGENTS_PROMPT). Le prompt redevient léger, et la liste des modèles est toujours à jour au moment où l'IA en a besoin.
+- Si l'IA écrit la commande dans un bloc bash par erreur, elle est redirigée (jamais exécutée comme shell).
+
 ## 1.12.0 — Discord : des humains répondent au lieu d'une IA
 - **Nouveau fournisseur Discord** (`api.js`, `settings.js`) : après `/discord <token du bot>`, un « modèle » peut être un salon Discord. Le message de l'utilisateur est posté dans le salon choisi et la réponse qui arrive est celle d'un humain (ou de quiconque y écrit) — plus d'IA du tout si on le souhaite. Fonctionne partout où un modèle est attendu : conversation principale, `/use`, favoris, agents (`/agent new @discord:Mon\ Serveur/general ...`).
 - **Aucune dépendance nouvelle** : envoi + attente en pur REST Discord (API v10), polling léger toutes les 3 s. Pas de gateway, pas d'intent privilégié, pas de discord.js. Le bot doit juste être invité au serveur avec les permissions Lire les messages + Envoyer des messages.

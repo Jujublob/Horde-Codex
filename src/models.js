@@ -11,9 +11,10 @@ export const PRESETS = {
   groq:       { name: 'Groq',               type: 'openai',    baseUrl: 'https://api.groq.com/openai/v1' },
   mistral:    { name: 'Mistral',            type: 'openai',    baseUrl: 'https://api.mistral.ai/v1' },
   deepseek:   { name: 'DeepSeek',           type: 'openai',    baseUrl: 'https://api.deepseek.com/v1' },
-  together:   { name: 'Together AI',        type: 'openai',    baseUrl: 'https://api.together.xyz/v1' }
+  together:   { name: 'Together AI',        type: 'openai',    baseUrl: 'https://api.together.xyz/v1' },
+  polli:      { name: 'Pollinations',       type: 'openai',    baseUrl: 'https://text.pollinations.ai/openai' }
 };
-export const PRESET_ALIASES = { chatgpt: 'openai', gpt: 'openai', anthropic: 'claude', google: 'gemini' };
+export const PRESET_ALIASES = { chatgpt: 'openai', gpt: 'openai', anthropic: 'claude', google: 'gemini', pollinations: 'polli' };
 
 export const makeRef = (provider, model) => (provider === HORDE ? model : `@${provider}:${model}`);
 

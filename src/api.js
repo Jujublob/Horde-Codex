@@ -1,6 +1,6 @@
 import chalk from 'chalk';
 import { API_URL, MODELS_URL, TIMEOUT_MS, TEMP_CODE, TEMP_CHAT } from './config.js';
-import { getHordeKey, getProvider } from './settings.js';
+import { getHordeKey, getProvider, getDiscord } from './settings.js';
 import { parseRef } from './models.js';
 
 // AI Horde : contextes plus petits que le cloud, mais on laisse de la place au prompt système
@@ -161,6 +161,112 @@ async function anthropicChat({ base, key, model, messages, limits, signal }) {
   return { text, finish: d.stop_reason === 'max_tokens' ? 'length' : (d.stop_reason || null) };
 }
 
+// ---------- Discord : les « réponses » viennent d'un salon (des humains), pas d'une IA ----------
+// Le message de l'utilisateur est posté dans le salon avec un bot, puis on attend qu'un humain
+// y réponde (polling REST : pas besoin de gateway ni d'intent privilégié). Requiert un bot
+// invité sur le serveur avec les permissions Lire/Send Messages (https://discord.com/developers).
+const DISCORD_API = 'https://discord.com/api/v10';
+const DISCORD_MAX_CHARS = 2000;   // limite dure d'un message Discord
+const DISCORD_MAX_REPLY = 8000;   // garde-fou si plusieurs réponses s'enchaînent
+const DISCORD_POLL_MS = 3000;
+let discordBotId = null;
+let discordBotToken = null;
+let discordChannelsCache = { at: 0, list: [] };
+
+const discordCfg = () => {
+  const d = getDiscord();
+  if (!d) throw new Error('Discord non configuré : /discord <token du bot>');
+  return d;
+};
+
+async function discordHttp(path, { method = 'GET', body, signal } = {}) {
+  const d = discordCfg();
+  return http(DISCORD_API + path, {
+    method, signal,
+    timeoutMs: 15000,
+    timeoutMsg: 'Discord ne répond pas (15s)',
+    headers: { Authorization: `Bot ${d.token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+    body: body ? JSON.stringify(body) : undefined
+  });
+}
+
+async function discordMe(signal) {
+  const d = discordCfg();
+  if (discordBotId && discordBotToken === d.token) return discordBotId;
+  const me = await discordHttp('/users/@me', { signal });
+  discordBotId = me.id;
+  discordBotToken = d.token;
+  return me.id;
+}
+
+// Salons texte accessibles au bot : [{ id, name, guild }]. Cache 2 min.
+async function discordChannels(signal) {
+  if (discordChannelsCache.list.length && Date.now() - discordChannelsCache.at < 120000) return discordChannelsCache.list;
+  const guilds = await discordHttp('/users/@me/guilds', { signal });
+  const list = [];
+  for (const g of Array.isArray(guilds) ? guilds : []) {
+    const chans = await discordHttp(`/guilds/${g.id}/channels`, { signal });
+    for (const c of Array.isArray(chans) ? chans : []) {
+      if (c.type === 0) list.push({ id: String(c.id), name: c.name, guild: g.name });
+    }
+  }
+  discordChannelsCache = { at: Date.now(), list };
+  return list;
+}
+
+// model : identifiant numérique du salon, « serveur/salon » ou « salon » (unique uniquement)
+async function discordResolveChannel(model, signal) {
+  const s = String(model || '').trim().toLowerCase().replace(/^#/, '');
+  if (/^\d+$/.test(s)) return { id: s, label: s };
+  const list = await discordChannels(signal);
+  let m = list.find(c => `${c.guild}/${c.name}`.toLowerCase() === s);
+  if (!m && !s.includes('/')) {
+    const byName = list.filter(c => c.name.toLowerCase() === s);
+    if (byName.length === 1) m = byName[0];
+    if (byName.length > 1) {
+      const opts = byName.slice(0, 5).map(c => `${c.guild}/${c.name}`).join(', ');
+      throw new Error(`Plusieurs salons « ${s} » : précise serveur/salon (${opts}).`);
+    }
+  }
+  if (!m) throw new Error(`Salon introuvable : « ${model} ». /live discord pour la liste, ou utilise l'identifiant numérique du salon.`);
+  return { id: m.id, label: `${m.guild}/${m.name}` };
+}
+
+function discordSleep(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(Object.assign(new Error('Interrompu'), { interrupted: true }));
+    const t = setTimeout(resolve, ms);
+    signal?.addEventListener('abort', () => {
+      clearTimeout(t);
+      reject(Object.assign(new Error('Interrompu'), { interrupted: true }));
+    }, { once: true });
+  });
+}
+
+// Poste le dernier message utilisateur dans le salon, puis attend une réponse d'un autre auteur.
+async function discordChat({ model, messages, signal }) {
+  const d = discordCfg();
+  const channel = await discordResolveChannel(model, signal);
+  const botId = await discordMe(signal);
+  const last = [...(messages || [])].reverse().find(m => m.role === 'user');
+  const content = (last?.content || '(message vide)').slice(0, DISCORD_MAX_CHARS);
+  const sent = await discordHttp(`/channels/${channel.id}/messages`, { method: 'POST', body: { content }, signal });
+  const timeoutSec = Math.max(30, d.timeout || 300);
+  console.log(chalk.hex('#5865f2')(`\u2709 Envoyé dans ${channel.label} — attente d'une réponse (max ${timeoutSec}s, /stop pour annuler)`));
+  const deadline = Date.now() + timeoutSec * 1000;
+  while (Date.now() < deadline) {
+    await discordSleep(Math.min(DISCORD_POLL_MS, deadline - Date.now()), signal);
+    const news = await discordHttp(`/channels/${channel.id}/messages?after=${sent.id}&limit=20`, { signal });
+    const replies = (Array.isArray(news) ? news : [])
+      .filter(m => m.author?.id !== botId)
+      .sort((a, b) => (BigInt(a.id) > BigInt(b.id) ? 1 : -1));
+    if (replies.length) {
+      return { text: replies.map(m => m.content).filter(Boolean).join('\n').slice(0, DISCORD_MAX_REPLY) || '(réponse vide)', finish: 'stop' };
+    }
+  }
+  throw new Error(`Aucune réponse dans ${channel.label} après ${timeoutSec}s. Relance ton message ou augmente le délai : /discord timeout <secondes>.`);
+}
+
 const baseOf = (p) => p.baseUrl.replace(/\/+$/, '');
 const unknownProvider = (id) => new Error(`Fournisseur inconnu : « ${id} ». /api pour la liste.`);
 
@@ -170,6 +276,9 @@ export async function chat(ref, messages, signal) {
   const { provider, model } = parseRef(ref);
   if (provider === 'horde') {
     return openaiChat({ url: API_URL, key: getHordeKey(), model, messages, limits: HORDE_LIMITS, signal });
+  }
+  if (provider === 'discord') {
+    return discordChat({ model, messages, signal });
   }
   const p = getProvider(provider);
   if (!p) throw unknownProvider(provider);
@@ -184,6 +293,10 @@ export async function listModels(provider = 'horde') {
   if (provider === 'horde') {
     const d = await http(MODELS_URL, opts);
     return (d.data || []).map(m => m.id);
+  }
+  if (provider === 'discord') {
+    const chans = await discordChannels();
+    return chans.map(c => `${c.guild}/${c.name}`).sort();
   }
   const p = getProvider(provider);
   if (!p) throw unknownProvider(provider);

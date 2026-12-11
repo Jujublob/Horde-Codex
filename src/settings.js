@@ -21,6 +21,7 @@ function save() {
 // Priorité : clé définie avec la commande /api..., sinon variable d'environnement, sinon rien
 export const getHordeKey = () => load().hordeKey || process.env.AI_HORDE_API_KEY || ANON_HORDE;
 export const getSearchKey = () => load().searchKey || process.env.SEARCH_API_KEY || '';
+export const isProvider = (id) => id === 'horde' || id === 'discord' || !!getProvider(id);
 
 export function keySource(which) {
   const s = load();
@@ -77,6 +78,19 @@ export function removeProvider(id) {
   s.providers = all;
   save();
   return existed;
+}
+
+// ---------- Discord (les « réponses » viennent d'un salon, pas d'une IA) ----------
+// { token, timeout } : token du bot, délai d'attente max d'une réponse en secondes.
+export const getDiscord = () => {
+  const d = load().discord;
+  return d && typeof d === 'object' && d.token ? d : null;
+};
+export function setDiscord(data) {
+  const s = load();
+  if (data && data.token) s.discord = { token: data.token, ...(Number.isFinite(data.timeout) ? { timeout: data.timeout } : {}) };
+  else delete s.discord;
+  save();
 }
 
 // ---------- Dernier modèle utilisé, mémorisé par fournisseur (/use <fournisseur> sans nom) ----------

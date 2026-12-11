@@ -9,7 +9,7 @@ import { FAVORITES, MAX_FILE_CHARS } from './config.js';
 import { DEFAULT_CLOUD_LIMITS } from './models.js';
 import { banner, help } from './ui.js';
 import { expand, run } from './exec.js';
-import { getHordeKey, getSearchKey, setHordeKey, setSearchKey, keySource, maskKey, setFavorites, getProviders, getProvider, setProvider, removeProvider, getLastModel, setLastModel } from './settings.js';
+import { getHordeKey, getSearchKey, setHordeKey, setSearchKey, keySource, maskKey, setFavorites, getProviders, getProvider, setProvider, removeProvider, getLastModel, setLastModel, getDiscord, setDiscord, isProvider } from './settings.js';
 import { S, rl, ask, askAI, askRaw, showModels, saveSession, loadSession, initConversations, resumeCommand, newConversationCommand, delConvCommand, pickStrongest, interrupt, refreshSystem, maybeWarnCloud, createAgent, getAllAgents, stopAgent, resumeAgent, clearSharedMemoryCommand, createSupervisor, sendMessageToAgent, showAgentCommand, grantAgentAuto, setAgentApproval, supervisorAllow, supervisorDeny, setAgentUserControl } from './agent.js';
 import { listModels } from './api.js';
 import { PRESETS, PRESET_ALIASES, parseRef, makeRef, iconFor } from './models.js';
@@ -36,7 +36,7 @@ const label = (ref) => {
 // "gemini gemini-2.5-flash" → référence ; null si le premier mot n'est pas un fournisseur
 function refFromArgs(tokens) {
   const [first, ...rest] = tokens;
-  if (rest.length && (first === 'horde' || getProvider(first))) return makeRef(first, rest.join(' '));
+  if (rest.length && isProvider(first.toLowerCase())) return makeRef(first.toLowerCase(), rest.join(' '));
   return null;
 }
 
@@ -55,6 +55,7 @@ async function useModel(m) {
 // plus stricte pour AI Horde (petit contexte, voir config.js).
 function fileChunkSize() {
   if (parseRef(S.model).provider === 'horde') return MAX_FILE_CHARS;
+  if (parseRef(S.model).provider === 'discord') return 1500; // sous la limite des 2000 caractères d'un message Discord
   const p = getProvider(parseRef(S.model).provider);
   const limits = p?.limits || DEFAULT_CLOUD_LIMITS;
   return Math.floor(limits.prompt * 2.5); // large marge, laissée à fitToTokenBudget pour l'ajustement fin
@@ -185,6 +186,8 @@ function showProviders() {
   console.log(chalk.hex('#c084fc').bold('\n Fournisseurs IA'));
   const hk = keySource('horde');
   row('horde', 'AI Horde', hk ? `clé ${maskKey(getHordeKey())} (${hk})` : 'clé anonyme');
+  const dc = getDiscord();
+  if (dc) row('discord', 'Discord (humains)', `token ${maskKey(dc.token)} · réponses d’un salon`);
   for (const [id, p] of Object.entries(getProviders())) {
     row(id, clipName(p.name || id), `${p.key ? 'clé ' + maskKey(p.key) : 'sans clé'} · ${p.type}`);
   }
@@ -253,6 +256,52 @@ async function addProvider(args) {
   await saveProvider(id, { ...data, key: normKey(key) });
 }
 
+// ---------- Discord : réponses humaines depuis un salon, au lieu d'une IA ----------
+function showDiscord() {
+  const d = getDiscord();
+  if (!d) {
+    console.log('Discord : non configuré. /discord <token du bot> pour connecter un salon (les réponses viennent d’humains).');
+    return;
+  }
+  console.log(`Discord : connecté (token ${maskKey(d.token)}) · délai d’attente : ${d.timeout || 300}s`);
+  console.log(chalk.gray('  Salons : /live discord · Utiliser : /use discord <serveur/salon> ou /use discord <id du salon>'));
+}
+
+async function discordCommand(arg) {
+  const tokens = arg.trim().split(/\s+/).filter(Boolean);
+  const d = getDiscord();
+  if (!tokens.length) return showDiscord();
+  const sub = tokens[0].toLowerCase();
+  if (sub === 'off') {
+    setDiscord(null);
+    console.log(chalk.green('✔ Discord déconnecté (token retiré).'));
+    if (parseRef(S.model).provider === 'discord') console.log(chalk.yellow('⚠ Le modèle actuel est un salon Discord : choisis un autre modèle (/1, /live…).'));
+    return;
+  }
+  if (sub === 'timeout') {
+    const n = parseInt(tokens[1], 10);
+    if (!(n >= 30)) return console.log(chalk.red('Usage : /discord timeout <secondes> (minimum 30).'));
+    if (!d) return console.log(chalk.yellow('⚠ Discord n’est pas encore configuré : /discord <token du bot>.'));
+    setDiscord({ ...d, timeout: n });
+    console.log(chalk.green(`✔ Délai d’attente d’une réponse : ${n}s.`));
+    return;
+  }
+  if (d) {
+    console.log(chalk.red('Usage : /discord (état), /discord <token>, /discord timeout <sec>, /discord off'));
+    return;
+  }
+  if (tokens.length > 1) return console.log(chalk.red('Le token ne doit pas contenir d’espace.'));
+  setDiscord({ token: tokens[0], timeout: 300 });
+  console.log(chalk.green(`✔ Token enregistré (${maskKey(tokens[0])}) : conservé après les mises à jour. Test de connexion…`));
+  try {
+    const salons = await listModels('discord');
+    console.log(chalk.green(`✔ Connecté : ${salons.length} salon(s) accessible(s). /live discord pour les voir, puis /use discord <serveur/salon>.`));
+  } catch (e) {
+    console.log(chalk.yellow(`⚠ Test échoué : ${e.message}`));
+    console.log(chalk.gray('  Le token est conservé. Vérifie-le sur discord.com/developers (onglet Bot), ou refais /discord off puis /discord <token>.'));
+  }
+}
+
 async function apiCommand(arg) {
   const [sub, ...rest] = arg.trim().split(/\s+/).filter(Boolean);
   if (!sub || sub === 'list') return showProviders();
@@ -267,7 +316,7 @@ async function apiCommand(arg) {
   }
   if (sub === 'test') {
     const id = (rest[0] || '').toLowerCase();
-    if (id !== 'horde' && !getProvider(id)) return console.log(chalk.red(`Fournisseur inconnu : « ${id} ». /api pour la liste.`));
+    if (!isProvider(id)) return console.log(chalk.red(`Fournisseur inconnu : « ${id} ». /api pour la liste.`));
     return testProvider(id);
   }
   console.log(chalk.red('Usage : /api, /api add, /api del <id>, /api test <id>'));
@@ -277,7 +326,7 @@ async function apiCommand(arg) {
 async function liveCommand(arg) {
   const tokens = arg.trim().split(/\s+/).filter(Boolean);
   let provider = 'horde';
-  if (tokens.length && (tokens[0].toLowerCase() === 'horde' || getProvider(tokens[0].toLowerCase()))) provider = tokens.shift().toLowerCase();
+  if (tokens.length && isProvider(tokens[0].toLowerCase())) provider = tokens.shift().toLowerCase();
   await showModels({ provider, filter: tokens.join(' ') });
 }
 
@@ -424,7 +473,7 @@ async function command(input) {
   else if (input.startsWith('/use ')) {
     const arg = input.slice(5).trim();
     const tokens = arg.split(/\s+/).filter(Boolean);
-    const bareProvider = tokens.length === 1 && (tokens[0] === 'horde' || getProvider(tokens[0])) ? tokens[0] : null;
+    const bareProvider = tokens.length === 1 && isProvider(tokens[0].toLowerCase()) ? tokens[0].toLowerCase() : null;
     let m = null;
     if (/^\d+$/.test(arg)) m = S.models[+arg - 1];
     else if (bareProvider) {
@@ -440,6 +489,7 @@ async function command(input) {
     if (m) await useModel(m); else console.log(chalk.red('Numéro invalide.'));
   }
   else if (input === '/api' || input.startsWith('/api ')) await apiCommand(input.slice(4));
+  else if (input === '/discord' || input.startsWith('/discord ')) await discordCommand(input.slice(8));
   else if (input === '/apihorde' || input.startsWith('/apihorde ')) keyCommand('horde', input.slice(9));
   else if (input === '/apisearch' || input.startsWith('/apisearch ')) keyCommand('search', input.slice(10));
   else if (input.startsWith('/cd ')) {

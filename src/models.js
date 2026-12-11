@@ -32,6 +32,7 @@ export const DEFAULT_CLOUD_LIMITS = { prompt: 16000, reply: 4096 };
 export function iconFor(ref) {
   const { provider, model } = parseRef(ref);
   if (provider !== HORDE) {
+    if (provider === 'discord') return { sym: '#', color: '#5865f2' };
     if (provider === 'gemini') return { sym: '✦', color: '#38bdf8' };
     if (provider === 'openai') return { sym: '❋', color: '#34d399' };
     if (provider === 'claude') return { sym: '✳', color: '#f59e0b' };

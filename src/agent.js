@@ -70,7 +70,7 @@ export function refreshSystem() {
 let warnedCloudOnce = false;
 export function maybeWarnCloud(ref) {
   const provider = parseRef(ref).provider;
-  if (provider !== 'horde' && !warnedCloudOnce) {
+  if (provider !== 'horde' && provider !== 'discord' && !warnedCloudOnce) {
     warnedCloudOnce = true;
     console.log(chalk.yellow(`⚠ Modèle hors AI Horde (${provider}) : les appels à cette API peuvent être payants selon ton compte.`));
   }

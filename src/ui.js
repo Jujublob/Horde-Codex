@@ -123,6 +123,13 @@ export function help(favs = []) {
   row('/live <id> [mots]', 'Chercher un modèle (ex : /live gemini flash)');
   row('/use <id> [modèle]', 'Utiliser un modèle (sans nom = dernier utilisé)');
 
+  section('Discord (réponses humaines au lieu d’une IA)');
+  row('/discord <token>', 'Connecter un bot Discord (discord.com/developers)');
+  row('/live discord [mots]', 'Salons accessibles au bot');
+  row('/use discord <salon>', 'Envoyer dans un salon et attendre une réponse (ou son id)');
+  row('/discord timeout <sec>', "Délai max d'attente d'une réponse (défaut 300)");
+  row('/discord off', 'Déconnecter Discord');
+
   section('Mode');
   row('/assistant', 'Bascule : juste parler + chercher (ddgr), sans accès au système');
 

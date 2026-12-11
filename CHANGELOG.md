@@ -2,6 +2,14 @@
 
 
 
+## 1.12.0 — Discord : des humains répondent au lieu d'une IA
+- **Nouveau fournisseur Discord** (`api.js`, `settings.js`) : après `/discord <token du bot>`, un « modèle » peut être un salon Discord. Le message de l'utilisateur est posté dans le salon choisi et la réponse qui arrive est celle d'un humain (ou de quiconque y écrit) — plus d'IA du tout si on le souhaite. Fonctionne partout où un modèle est attendu : conversation principale, `/use`, favoris, agents (`/agent new @discord:Mon\ Serveur/general ...`).
+- **Aucune dépendance nouvelle** : envoi + attente en pur REST Discord (API v10), polling léger toutes les 3 s. Pas de gateway, pas d'intent privilégié, pas de discord.js. Le bot doit juste être invité au serveur avec les permissions Lire les messages + Envoyer des messages.
+- **Résolution de salon souple** : `/use discord <id du salon>`, `/use discord Mon Serveur/general` ou `/use discord general` (si le nom est unique). `/live discord` liste les salons accessibles au bot (cache 2 min). Ambiguïté signalée avec les options possibles.
+- **`/discord`** : état de la connexion ; **`/discord timeout <sec>`** règle le délai max d'attente d'une réponse (défaut 300 s, min 30) ; **`/discord off`** retire le token. `/stop` interrompt l'attente comme pour une IA. Le token est stocké dans `~/.horde_settings.json` (chmod 600), jamais dans le dossier du programme.
+- Messages tronqués à la limite Discord (2000 caractères, `/file` adapté) ; les messages du bot lui-même sont ignorés ; plusieurs réponses successives sont concaténées dans l'ordre.
+- **README** : nouvelle section « DISCORD » avec le pas-à-pas du portail développeur.
+
 ## 1.11.0 — La commande `horde` s'installe toute seule, chez tout le monde
 - **`launch.sh` installe automatiquement la commande `horde`** au premier lancement (et la répare si elle casse) : dans `$PREFIX/bin` sur Termux, sinon `/usr/local/bin` (si accessible) ou `~/.local/bin`. Après un `git clone` + `bash launch.sh`, on peut lancer `horde` depuis n'importe quel dossier — plus besoin de créer un raccourci à la main.
 - Installation **idempotente et polie** : si la commande pointe déjà vers ce dossier, rien n'est réécrit ; si elle pointe vers une autre copie valide du programme, elle n'est pas modifiée (message d'info) ; si sa cible a disparu (dossier déplacé/supprimé), elle est réparée. Si le dossier d'installation n'est pas dans le PATH, un message l'indique.

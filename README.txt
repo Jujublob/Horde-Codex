@@ -40,6 +40,20 @@ AUTRES IA (Gemini, ChatGPT, Claude, OpenRouter, Groq...) :
 - Si l'une de ces API (ou AI Horde) ne répond plus (quota, panne), le programme te propose de
   basculer vers une autre de celles que tu as configurées.
 
+DISCORD (des humains répondent au lieu d'une IA) :
+- Un « modèle » peut être un salon Discord : ton message y est posté et la réponse qui revient
+  est celle d'un humain. Aucune IA, aucune dépendance nouvelle (API REST Discord uniquement).
+- 1) Sur discord.com/developers/applications : New Application → onglet Bot → Reset Token →
+  copie le token. 2) Invite le bot sur ton serveur : onglet OAuth2 → URL Generator, coche le
+  scope « bot » et les permissions « Send Messages » + « Read Message History », ouvre l'URL
+  générée et choisis le serveur. 3) Dans le programme : /discord <token>
+- Choisis un salon : /live discord (liste) puis /use discord <serveur/salon> — ou
+  /use discord <id du salon> (clic droit sur le salon → Copier l'identifiant, mode développeur).
+- Le programme attend une réponse jusqu'à 300 s (réglable : /discord timeout <secondes>) ;
+  /stop interrompt l'attente. /discord affiche l'état, /discord off déconnecte.
+- Le token est enregistré dans ~/.horde_settings.json (hors du dossier du programme) et survit
+  aux mises à jour. Ça marche aussi pour les agents : /agent new @discord:serveur/salon safe "..."
+
 CONVERSATIONS ET MÉMOIRE :
 - Chaque conversation a sa propre mémoire, plus une mémoire globale partagée entre toutes.
 - /resume pour voir et reprendre une autre conversation, /new pour en ouvrir une nouvelle.

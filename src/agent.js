@@ -149,7 +149,8 @@ async function doFile(b) {
   const full = expand(b.path);
   const isMem = isMemoryFile(full);
   const secret = full === SETTINGS_FILE; // contient les clés API : validation toujours obligatoire
-  console.log(chalk.blue(`\n📝 Écrire : ${b.path} (${b.code.split('\n').length} lignes)`));
+  if (isMem) console.log(chalk.gray('✎ mémoire de conversation mise à jour'));
+  else console.log(chalk.blue(`\n📝 Écrire : ${b.path} (${b.code.split('\n').length} lignes)`));
   if (secret) console.log(chalk.yellow.bold('🔒 Ce fichier contient tes clés API : validation obligatoire.'));
   if (isMem) {
     try { JSON.parse(b.code); }
@@ -173,7 +174,8 @@ async function doFile(b) {
   if ((secret || shrink || (!S.auto && !isMem)) && !(await confirm('Appliquer ?'))) return refuse();
   try {
     const r = writeFile(b.path, b.code);
-    console.log(chalk.green(`✔ ${r.full}${r.bak ? ' (ancienne version : .bak)' : ''}`));
+    if (isMem) console.log(chalk.gray('✔ mémoire enregistrée'));
+    else console.log(chalk.green(`✔ ${r.full}${r.bak ? ' (ancienne version : .bak)' : ''}`));
     S.pending.push(`[Fichier ${b.path} écrit avec succès]`);
     if (!isMem && !secret) {
       const err = await checkSyntax(full);
@@ -302,6 +304,27 @@ async function handleBlocks(reply) {
   if (!S.refused && !S.stopped) await doAppends(reply);
 }
 
+// Délai de réinitialisation d'une limite d'API (champ retry_after numérique, ou « Retry after Ns » dans le message)
+const retrySeconds = (e) => {
+  if (Number.isFinite(e.retryAfter)) return Math.ceil(e.retryAfter);
+  const m = /retry after (\d+)s/i.exec(e.message || '');
+  return m ? +m[1] + 1 : 0;
+};
+
+// Compte à rebours affiché en place ; false si l'utilisateur interrompt (/stop ou Ctrl+C)
+async function waitCountdown(sec) {
+  for (let s = sec; s > 0; s--) {
+    readline.cursorTo(process.stdout, 0);
+    readline.clearLine(process.stdout, 0);
+    process.stdout.write(chalk.yellow(`⏳ Limite de l'API atteinte : nouvel essai dans ${s}s   (Ctrl+C pour annuler)`));
+    await new Promise(r => setTimeout(r, 1000));
+    if (S.stopped) return false;
+  }
+  readline.cursorTo(process.stdout, 0);
+  readline.clearLine(process.stdout, 0);
+  return true;
+}
+
 export async function askAI(input, depth = 0, retry = false) {
   // Nouveau message de l'utilisateur : on repart avec une liste de modèles essayés vide
   if (depth === 0 && !retry) { tried.clear(); S.stopped = false; seenCmds.clear(); }
@@ -359,6 +382,15 @@ export async function askAI(input, depth = 0, retry = false) {
     }
     S.pending = prev;
     S.last = S.last || input;
+    const waitS = !retry && (e.status === 402 || e.status === 429) ? retrySeconds(e) : 0;
+    if (waitS > 0 && waitS <= 120) {
+      if (!(await waitCountdown(waitS))) {
+        S.pending = [...prev, "[L'utilisateur t'a interrompu avec /stop pendant l'attente de la limite d'API.]"];
+        S.last = null;
+        return;
+      }
+      return askAI(input, depth, true);
+    }
     console.log(chalk.red(`✘ ${e.status ? `Erreur API (${e.status}) : ` : ''}${e.message}`));
     if (parseRef(S.model).provider === 'horde' && ([403, 404, 503].includes(e.status) || isProviderDown(e)) && await failover(e, depth)) return;
   }

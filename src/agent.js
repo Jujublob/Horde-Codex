@@ -174,9 +174,14 @@ async function doFile(b) {
   if ((secret || shrink || (!S.auto && !isMem)) && !(await confirm('Appliquer ?'))) return refuse();
   try {
     const r = writeFile(b.path, b.code);
-    if (isMem) console.log(chalk.gray('✔ mémoire enregistrée'));
-    else console.log(chalk.green(`✔ ${r.full}${r.bak ? ' (ancienne version : .bak)' : ''}`));
-    S.pending.push(`[Fichier ${b.path} écrit avec succès]`);
+    if (isMem) {
+      console.log(chalk.gray('✔ mémoire enregistrée'));
+      // Pas de « résultats » renvoyés à l'IA pour la mémoire : c'est de la comptabilité interne,
+      // reconsulter l'API juste pour un « TERMINÉ » gaspille crédits et temps.
+    } else {
+      console.log(chalk.green(`✔ ${r.full}${r.bak ? ' (ancienne version : .bak)' : ''}`));
+      S.pending.push(`[Fichier ${b.path} écrit avec succès]`);
+    }
     if (!isMem && !secret) {
       const err = await checkSyntax(full);
       if (err) {

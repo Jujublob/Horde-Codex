@@ -215,11 +215,22 @@ async function discordChannels(signal) {
 }
 
 // model : identifiant numérique du salon, « serveur/salon » ou « salon » (unique uniquement)
-// Diagnostic : { guilds, channels } — distingue « bot dans aucun serveur » de « aucun salon visible »
+// Diagnostic : distingue « bot dans aucun serveur » de « aucun salon visible », et identifie
+// l'application du token (le 1er segment du token encode l'ID de l'application) pour repérer
+// les confusions entre applications (token d'une app, invitation faite depuis une autre).
 export async function discordStatus(signal) {
+  const me = await discordHttp('/users/@me', { signal });
   const guilds = await discordHttp('/users/@me/guilds', { signal });
   const chans = await discordChannels(signal);
-  return { guilds: Array.isArray(guilds) ? guilds.length : 0, channels: chans.length };
+  let appId = '';
+  try { appId = Buffer.from((discordCfg().token || '').split('.')[0], 'base64').toString('utf-8').replace(/[^0-9]/g, ''); } catch {}
+  return {
+    botName: me.username || me.id || '?',
+    appId,
+    guilds: Array.isArray(guilds) ? guilds.length : 0,
+    guildNames: Array.isArray(guilds) ? guilds.map(g => g.name) : [],
+    channels: chans.length
+  };
 }
 
 async function discordResolveChannel(model, signal) {

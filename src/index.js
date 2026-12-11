@@ -295,14 +295,16 @@ async function discordCommand(arg) {
   console.log(chalk.green(`✔ Token enregistré (${maskKey(tokens[0])}) : conservé après les mises à jour. Test de connexion…`));
   try {
     const st = await discordStatus();
+    console.log(chalk.gray(`  Bot : « ${st.botName} » · application ID : ${st.appId || '(indéterminable)'}`));
     if (!st.guilds) {
-      console.log(chalk.yellow('⚠ Token valide, mais le bot n\'est membre d\'AUCUN serveur.'));
-      console.log(chalk.gray('  Il manque l\'invitation : sur discord.com/developers → ton application → OAuth2 → URL Generator, coche le scope « bot » (+ permissions Send Messages et Read Message History), ouvre l\'URL générée, choisis ton serveur et clique Autoriser. Puis relance /live discord.'));
+      console.log(chalk.yellow('⚠ Token valide, mais CE bot n\'est membre d\'AUCUN serveur. Deux causes possibles :'));
+      console.log(chalk.gray(`  1) Le bot qui apparaît dans ton serveur s\'appelle autrement que « ${st.botName} » → c\'est une AUTRE application : le token tapé dans /discord vient d\'une app, l\'invitation d\'une autre. Refais l\'invitation depuis l\'application ID ${st.appId || 'du token'} (celle de l\'onglet Bot où tu as copié le token).`));
+      console.log(chalk.gray('  2) Aucun bot dans la liste des membres du serveur → l\'invitation n\'a pas été finalisée, ou sans le scope « bot » (applications.commands seul ne fait pas entrer le bot). Réinvite avec CE scope coché, puis Autoriser (et le captcha).'));
     } else if (!st.channels) {
-      console.log(chalk.yellow(`⚠ Le bot est membre de ${st.guilds} serveur(s) mais n\'y voit aucun salon texte.`));
+      console.log(chalk.yellow(`⚠ Le bot est membre de ${st.guilds} serveur(s) (${st.guildNames.join(', ')}) mais n\'y voit aucun salon texte.`));
       console.log(chalk.gray('  Ré-invite-le avec la permission View Channels (OAuth2 → URL Generator), ou vérifie les permissions par rôle dans les paramètres du serveur.'));
     } else {
-      console.log(chalk.green(`✔ Connecté : ${st.channels} salon(s) accessible(s). /live discord pour les voir, puis /use discord <serveur/salon>.`));
+      console.log(chalk.green(`✔ Connecté : ${st.channels} salon(s) sur ${st.guilds} serveur(s) (${st.guildNames.join(', ')}). /live discord pour la liste, puis /use discord <serveur/salon>.`));
     }
   } catch (e) {
     console.log(chalk.yellow(`⚠ Test échoué : ${e.message}`));

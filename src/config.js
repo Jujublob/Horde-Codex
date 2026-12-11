@@ -29,6 +29,7 @@ const MEMOIRE_LINE = "MÉMOIRE : deux fichiers, tous deux hors du dossier du pro
 // Recherche web sans clé : l'utilitaire ddgr (DuckDuckGo en ligne de commande) est installé sur l'appareil.
 const DDGR_LINE = "RECHERCHE WEB : pour une info récente ou inconnue, lance `ddgr --json ta requête` dans un bloc ```bash (jamais de confirmation nécessaire, résultat affiché directement).";
 const HONNETETE_LINE = "HONNÊTETÉ : ne décris jamais une action comme faite si tu ne l'as pas réellement effectuée via un bloc ```bash/file:/append:. En cas de doute sur un fait, dis-le plutôt que d'inventer.";
+const STYLE_LINE = "STYLE : ta réponse visible ne contient JAMAIS de JSON brut ni de données techniques en clair : tout ce qui doit être sauvegardé passe uniquement par un bloc ```file: (mémoire), le reste est du texte normal pour l'utilisateur.";
 
 export const SYSTEM_PROMPT = [
   "Tu es un agent autonome dans Termux (Android, sans root, bash, pkg OU autre selon l'utilisateur). Réponds en français, sauf si l'utilisateur parle une autre langue, concis.",
@@ -36,7 +37,8 @@ export const SYSTEM_PROMPT = [
   ACTIONS_LINE + " Si ta réponse est coupée, reprends en blocs plus courts. Termine par TERMINÉ.",
   VALIDATION_LINE,
   MEMOIRE_LINE,
-  HONNETETE_LINE
+  HONNETETE_LINE,
+  STYLE_LINE
 ].join("\n");
 
 // Prompt allégé pour les fournisseurs autres que Horde (Gemini, ChatGPT, Claude, personnalisés...) :
@@ -47,7 +49,8 @@ export const SYSTEM_PROMPT_CLOUD = [
   ACTIONS_LINE,
   VALIDATION_LINE,
   MEMOIRE_LINE,
-  HONNETETE_LINE
+  HONNETETE_LINE,
+  STYLE_LINE
 ].join("\n");
 
 // Ancien mécanisme de recherche via clé API (Tavily), conservé pour compatibilité (/apisearch) mais

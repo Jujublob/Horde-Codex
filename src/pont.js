@@ -21,7 +21,8 @@ const PONT_MEMORY = 5;            // mémoire : jusqu'à 5 derniers messages, se
 // Workers AI Horde gratuits : max 512 tokens sans kudos (prompt + réponse). Limites serrées pour
 // les modèles Horde : réponse 384, prompt 480 — la mémoire remplit ce qui reste, du plus récent
 // au plus ancien (pas de nombre fixe de messages). Les autres fournisseurs gardent le défaut.
-const pontLimits = (ref) => (parseRef(ref).provider === 'horde' ? { prompt: 480, reply: 384 } : null);
+// Réponse 720 : vérifié en réel, Horde accepte jusqu'à ~752 tokens sans kudos (768 = erreur).
+const pontLimits = (ref) => (parseRef(ref).provider === 'horde' ? { prompt: 480, reply: 720 } : null);
 
 const B = { on: false, timer: null, rescan: 0, botId: null, chans: new Map(), lastId: new Map(), history: new Map(), queue: [], busy: 0, busyModels: new Set(), bad: new Map() };
 let model2 = null;
@@ -146,7 +147,7 @@ async function pontTick() {
         continue;
       }
       const context = replyToBot && refMsg
-        ? `[en réponse au message de ${refMsg.author?.username || '?'} : « ${cleanForPrompt(refMsg.content || '', B.botId).slice(0, 400)} »]\n`
+        ? `[en réponse au message de ${refMsg.author?.username || '?'} : « ${cleanForPrompt(stripSubtext(refMsg.content || ''), B.botId).slice(0, 400)} »]\n`
         : '';
       B.queue.push({ chanId: c.id, chanLabel: `${c.guild}/${c.name}`, author: m.author?.username || "quelqu'un", authorId: m.author?.id, msgId: String(m.id), text, context });
     }
@@ -206,11 +207,16 @@ async function pickFreeModel() {
 }
 
 // Raisonnement de l'IA en sous-texte Discord (-# = petit texte gris), une ligne d'entête par ligne.
+// Pas de plafond : le raisonnement complet est affiché (splitDiscord découpe si > 2000 chars).
 function asSubtext(text) {
-  const t = String(text || '').trim().slice(0, 900);
+  const t = String(text || '').trim();
   if (!t) return '';
   return t.split('\n').map(l => `-# ${l.trim()}`).join('\n');
 }
+
+// Retire le sous-texte (-# raisonnement) : quand on répond à un message, l'IA doit recevoir
+// la réponse, pas le raisonnement qui l'accompagnait.
+const stripSubtext = (s) => String(s || '').split('\n').filter(l => !/^-#/.test(l)).join('\n').trim();
 
 // Découpe une réponse en morceaux ≤ 2000 caractères, en coupant de préférence entre les lignes.
 function splitDiscord(text) {
@@ -253,13 +259,23 @@ async function runJob(job, ref) {
     ], null, pontLimits(ref), job.authorId ? getPontKeys()[job.authorId] : undefined);
     const out = String(r?.text || '').trim();
     const reasoning = String(r?.reasoning || '').trim();
-    if (!out && reasoning) {
-      // Que du raisonnement, aucune réponse (le <think> a mangé tout le budget de tokens) :
-      // on n'envoie JAMAIS le raisonnement seul — échec, nouvelle tentative avec un autre modèle.
-      throw new Error("le modèle n'a renvoyé que son raisonnement, sans réponse (max_tokens atteint)");
-    }
     if (out) {
       console.log(chalk.cyan(`🌉 [pont ${job.chanLabel}] réponse (${shortName(ref)}) : ${out.slice(0, 300).replace(/\n+/g, ' ⏎ ')}${out.length > 300 ? '…' : ''}`));
+    } else if (reasoning || r?.finish === 'length') {
+      // Le modèle a dépensé tout son budget sans répondre (raisonnement trop long) : il n'est
+      // pas en panne, PAS de blacklist — on relance. En dernier recours, on montre au moins le
+      // raisonnement (il a été généré, autant ne pas le perdre).
+      if (B.on && (job.retries || 0) < 2) {
+        console.log(chalk.yellow(`🌉 [pont ${job.chanLabel}] ${shortName(ref)} n'a pas fini de répondre (finish=${r?.finish ?? '?'}) — nouvelle tentative.`));
+        B.queue.unshift({ ...job, retries: (job.retries || 0) + 1 });
+        pump();
+        return;
+      }
+      if (reasoning) {
+        console.log(chalk.yellow(`🌉 [pont ${job.chanLabel}] toujours pas de réponse : envoi du raisonnement seul (sous-texte gris).`));
+        await discordSend(job.chanId, asSubtext(reasoning), null, job.msgId);
+        return;
+      }
     } else {
       // Réponse vide : débogage complet pour trouver la cause côté API
       console.log(chalk.red(`🌉 [pont ${job.chanLabel}] RÉPONSE VIDE (${shortName(ref)} · finish=${r?.finish ?? '?'} · modèle ${ref})`));

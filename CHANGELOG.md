@@ -2,6 +2,12 @@
 
 
 
+## 1.13.8 — Pont : fini les « réponse vide » dues au raisonnement trop long
+- **Plus de budget de réponse sur Horde** : la limite du pont passe de 384 à **720 tokens** — vérifié en réel, AI Horde accepte jusqu'à ~752 tokens sans kudos (768 = erreur). Le raisonnement + la réponse tiennent maintenant dans le budget, la génération n'est plus coupée en plein « think ».
+- **Raisonnement long ≠ panne** : si le modèle dépense tout son budget sans répondre (`finish=length`), il n'est plus mis de côté (blacklist) ni compté comme erreur — le message est **relancé sur le même modèle** (2 relances). En dernier recours, le raisonnement déjà généré est envoyé seul en sous-texte `-#` (autant ne pas le perdre) — plus jamais « (réponse vide) » ni ⚠ pour ça.
+- **Raisonnement complet affiché** : plus de plafond à 900 caractères sur le sous-texte `-#` — le raisonnement intégral est affiché (découpé en plusieurs messages si besoin).
+- **Répondre à un message = réponse seule** : quand on répond à un message qui contient du raisonnement en `-#`, l'IA reçoit le contexte **sans** les lignes de sous-texte — elle voit la réponse, pas le raisonnement.
+
 ## 1.13.7 — Pont : le raisonnement en vrai petit texte gris, jamais envoyé seul
 - **Raisonnement caché dans le contenu repéré** (`api.js`) : beaucoup de modèles Horde (style Qwen/DeepSeek, ex : MeroMero) écrivent leur raisonnement dans la réponse entre balises `<think>…</think>` — il est maintenant retiré du texte et affiché comme le reste, en **sous-texte `-#`** (petit gris) après la réponse, dans le MÊME message. Fini le raisonnement en texte brut.
 - **Le raisonnement n'est plus envoyé seul** : si le modèle a brûlé tout son budget de tokens à réfléchir (`<think>` coupé par max_tokens, aucune réponse), le pont ne l'envoie PAS comme réponse — c'est traité comme un échec : modèle mis de côté 10 min, nouvelle tentative automatique avec un autre modèle disponible.

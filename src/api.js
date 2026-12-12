@@ -398,3 +398,17 @@ export async function listModels(provider = 'horde') {
 }
 
 export const liveModels = () => listModels('horde');
+
+// Modèles AI Horde VÉRIFIÉS en ligne maintenant (au moins un worker actif), triés par charge.
+// Cache 60 s : sert au pont pour choisir une 2e IA réellement disponible.
+let hordeOnlineCache = { at: 0, list: [] };
+export async function hordeOnlineModels() {
+  if (hordeOnlineCache.list.length && Date.now() - hordeOnlineCache.at < 60000) return hordeOnlineCache.list;
+  const d = await http(MODELS_URL, { timeoutMs: MODELS_TIMEOUT_MS, timeoutMsg: `L'API ne répond pas (${MODELS_TIMEOUT_MS / 1000}s)` });
+  const list = (d.data || [])
+    .filter(m => (m.x_horde?.workers || 0) > 0)
+    .sort((a, b) => (a.x_horde?.queued || 0) - (b.x_horde?.queued || 0))
+    .map(m => m.id);
+  hordeOnlineCache = { at: Date.now(), list };
+  return list;
+}

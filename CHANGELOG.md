@@ -2,6 +2,11 @@
 
 
 
+## 1.13.6 — Pont : 2e IA vérifiée en ligne, fini la répétition des erreurs
+- **2e IA vérifiée EN LIGNE avant envoi** (`api.js`, `pont.js`) : nouvelle fonction `hordeOnlineModels()` qui interroge le catalogue AI Horde et ne garde que les modèles avec au moins un worker actif (workers > 0), triés par charge (le moins de files d'attente d'abord), avec cache de 60 s.
+- **Choix du modèle repensé** : le 1er message part sur le modèle courant (/use) ; s'il est occupé, on tente le 2e modèle (/pont2) ; sinon on prend automatiquement un modèle Horde **vérifié en ligne actuellement**, le moins chargé. Jamais un modèle hors ligne.
+- **Anti-répétition d'erreurs** : un modèle qui échoue (worker disparu, erreur API…) est mis de côté **10 minutes** (blacklist). Le message est automatiquement **relancé sur un autre modèle disponible** (2 essais max) — l'erreur n'est envoyée sur Discord qu'en tout dernier recours, plus de spam « ⚠ no online worker ».
+
 ## 1.13.5 — Pont : le raisonnement de l'IA affiché en petit texte gris
 - Si le modèle fournit son raisonnement (`reasoning_content` chez Pollinations/Horde, blocs « thinking » chez Claude, peu importe le fournisseur), il est ajouté au message Discord en **sous-texte** : chaque ligne précédée de `-# ` (le petit texte gris de Discord). Le texte principal de la réponse reste en normal.
 - Raisonnement plafonné à 900 chars, et jamais stocké dans la mémoire du salon (économie de tokens pour les réponses suivantes).

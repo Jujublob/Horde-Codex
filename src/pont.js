@@ -5,7 +5,7 @@
 // (modèle 1 = modèle courant /use, modèle 2 = /pont2 ; défaut : un autre favori).
 // Pendant qu'une IA prépare sa réponse, le bot affiche « … est en train d'écrire ».
 import chalk from 'chalk';
-import { chat, discordCfg, discordMe, discordListChannels, discordFetchMessages, discordFetchMessage, discordSend, discordTyping } from './api.js';
+import { chat, discordCfg, discordMe, discordListChannels, discordFetchMessages, discordFetchMessage, discordSend, discordTyping, hordeOnlineModels } from './api.js';
 import { parseRef, shortName } from './models.js';
 import { S } from './agent.js';
 import { PONT_PROMPT } from './config.js';
@@ -23,8 +23,13 @@ const PONT_MEMORY = 5;            // mémoire : jusqu'à 5 derniers messages, se
 // au plus ancien (pas de nombre fixe de messages). Les autres fournisseurs gardent le défaut.
 const pontLimits = (ref) => (parseRef(ref).provider === 'horde' ? { prompt: 480, reply: 384 } : null);
 
-const B = { on: false, timer: null, rescan: 0, botId: null, chans: new Map(), lastId: new Map(), history: new Map(), queue: [], busy: 0, busyModels: new Set() };
+const B = { on: false, timer: null, rescan: 0, botId: null, chans: new Map(), lastId: new Map(), history: new Map(), queue: [], busy: 0, busyModels: new Set(), bad: new Map() };
 let model2 = null;
+
+// Modèles en échec (hors ligne, erreur API) : exclus 10 min pour ne pas répéter l'erreur.
+const BAD_MS = 10 * 60 * 1000;
+const isBad = (ref) => (B.bad.get(ref) || 0) > Date.now();
+const markBad = (ref) => { B.bad.set(ref, Date.now() + BAD_MS); console.log(chalk.gray(`🌉 modèle mis de côté 10 min : ${shortName(ref)}`)); };
 
 export const pontOn = () => B.on;
 export const pontSecondModel = () => model2;
@@ -172,14 +177,32 @@ function pontKeyCommand(chanId, author, authorId, arg) {
   discordSend(chanId, `${author} : ✔ clé enregistrée (${maskKey(arg)}) — tes réponses l'utiliseront, plus de niveau anonyme partagé.`).catch(() => {});
 }
 
-// Prend les demandes en file tant qu'il reste une place et un modèle libre.
-function pump() {
-  const models = pontModels();
-  while (B.busy < PONT_MAX_CONCURRENT && B.queue.length && B.busyModels.size < models.length) {
-    const ref = models.find(m => !B.busyModels.has(m)) || models[0];
-    B.busyModels.add(ref);
-    runJob(B.queue.shift(), ref);
-  }
+// Prend les demandes en file tant qu'il reste une place et un modèle disponible.
+// 1re IA = modèle courant. 2e IA (et suivantes, si le 1er est occupé/échec) = modèle VÉRIFIÉ
+// en ligne actuellement (/pont2 s'il est libre, sinon un modèle Horde en ligne, le moins chargé).
+function pump() { pickAndRun().catch(e => console.log(chalk.red(`🌉 pont : ${e.message}`))); }
+
+async function pickAndRun() {
+  if (B.picking) return; // un seul sélecteur à la fois (évite de dépasser le max en parallèle)
+  B.picking = true;
+  try {
+    while (B.on && B.busy < PONT_MAX_CONCURRENT && B.queue.length) {
+      const ref = await pickFreeModel();
+      if (!ref) break;
+      B.busyModels.add(ref);
+      runJob(B.queue.shift(), ref);
+    }
+  } finally { B.picking = false; }
+}
+
+async function pickFreeModel() {
+  if (!isBad(S.model) && !B.busyModels.has(S.model)) return S.model;
+  const m2 = model2 && model2 !== S.model ? model2 : null;
+  if (m2 && !isBad(m2) && !B.busyModels.has(m2)) return m2;
+  try {
+    const online = await hordeOnlineModels();
+    return online.find(id => !isBad(id) && !B.busyModels.has(id)) || null;
+  } catch { return null; }
 }
 
 // Raisonnement de l'IA en sous-texte Discord (-# = petit texte gris), une ligne d'entête par ligne.
@@ -245,6 +268,15 @@ async function runJob(job, ref) {
     hist.push(userMsg, { role: 'assistant', content: (out || '(réponse vide)').slice(0, 800) });
     while (hist.length > PONT_MEMORY) hist.shift();
   } catch (e) {
+    markBad(ref);
+    // Pas de répétition d'erreur : modèle mis de côté, nouvelle tentative avec un autre
+    // modèle vérifié en ligne (2 essais max par message, puis seulement le message d'erreur).
+    if (B.on && (job.retries || 0) < 2) {
+      console.log(chalk.yellow(`🌉 [pont ${job.chanLabel}] ${shortName(ref)} en échec (${String(e.message).split('\n')[0].slice(0, 100)}) — nouvelle tentative avec un autre modèle en ligne.`));
+      B.queue.unshift({ ...job, retries: (job.retries || 0) + 1 });
+      pump();
+      return;
+    }
     console.log(chalk.red(`🌉 [pont ${job.chanLabel}] erreur (${shortName(ref)}) : ${e.message}`));
     discordSend(job.chanId, `⚠ ${e.message}`.slice(0, 500)).catch(() => {});
   } finally {

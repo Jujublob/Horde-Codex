@@ -136,9 +136,10 @@ async function openaiChat({ url, key, model, messages, limits, signal }) {
   }
   if (!d.choices?.length) throw new Error("Réponse inattendue de l'API (aucun 'choices').");
   const msg = d.choices[0].message || {};
-  // Certains modèles (Pollinations « reasoning ») renvoient content vide et le texte à côté.
-  const text = msg.content || msg.reasoning_content || '';
-  return { text, finish: d.choices[0].finish_reason || null, raw: d };
+  // Raisonnement (modèles « thinking/reasoning ») renvoyé à part du texte final.
+  const reasoning = String(msg.reasoning_content || msg.reasoning || '').trim();
+  const text = msg.content || '';
+  return { text, reasoning, finish: d.choices[0].finish_reason || null, raw: d };
 }
 
 // Claude exige : premier message "user", rôles qui alternent
@@ -167,7 +168,8 @@ async function anthropicChat({ base, key, model, messages, limits, signal }) {
   const d = await postRetry(base + '/messages', headers, body, signal);
   if (!Array.isArray(d.content)) throw new Error("Réponse inattendue de l'API (aucun 'content').");
   const text = d.content.filter(b => b.type === 'text').map(b => b.text).join('');
-  return { text, finish: d.stop_reason === 'max_tokens' ? 'length' : (d.stop_reason || null) };
+  const reasoning = d.content.filter(b => b.type === 'thinking').map(b => b.thinking || '').join('').trim();
+  return { text, reasoning, finish: d.stop_reason === 'max_tokens' ? 'length' : (d.stop_reason || null) };
 }
 
 // ---------- Discord : les « réponses » viennent d'un salon (des humains), pas d'une IA ----------

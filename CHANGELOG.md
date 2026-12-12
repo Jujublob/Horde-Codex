@@ -2,6 +2,11 @@
 
 
 
+## 1.13.5 — Pont : le raisonnement de l'IA affiché en petit texte gris
+- Si le modèle fournit son raisonnement (`reasoning_content` chez Pollinations/Horde, blocs « thinking » chez Claude, peu importe le fournisseur), il est ajouté au message Discord en **sous-texte** : chaque ligne précédée de `-# ` (le petit texte gris de Discord). Le texte principal de la réponse reste en normal.
+- Raisonnement plafonné à 900 chars, et jamais stocké dans la mémoire du salon (économie de tokens pour les réponses suivantes).
+- `chat()` retourne `reasoning` séparément du texte pour tous les fournisseurs (api.js).
+
 ## 1.13.4 — Pont : réponses et débogage visibles dans le terminal
 - **Chaque réponse de l'IA est affichée dans le terminal** (tronquée à 300 chars) avec le salon, le modèle et la taille du prompt — plus de boîte noire sur le pont.
 - **Réponse vide = débogage complet** : si l'API renvoie du vide, le terminal affiche le finish_reason, le JSON brut de la réponse (1200 chars), le modèle, les limites et la taille du prompt — la cause est lisible directement.

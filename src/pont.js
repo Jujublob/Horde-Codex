@@ -182,6 +182,13 @@ function pump() {
   }
 }
 
+// Raisonnement de l'IA en sous-texte Discord (-# = petit texte gris), une ligne d'entête par ligne.
+function asSubtext(text) {
+  const t = String(text || '').trim().slice(0, 900);
+  if (!t) return '';
+  return t.split('\n').map(l => `-# ${l.trim()}`).join('\n');
+}
+
 // Découpe une réponse en morceaux ≤ 2000 caractères, en coupant de préférence entre les lignes.
 function splitDiscord(text) {
   if (text.length <= 2000) return [text];
@@ -222,6 +229,7 @@ async function runJob(job, ref) {
       userMsg
     ], null, pontLimits(ref), job.authorId ? getPontKeys()[job.authorId] : undefined);
     const out = String(r?.text || '').trim();
+    const reasoning = String(r?.reasoning || '').trim();
     if (out) {
       console.log(chalk.cyan(`🌉 [pont ${job.chanLabel}] réponse (${shortName(ref)}) : ${out.slice(0, 300).replace(/\n+/g, ' ⏎ ')}${out.length > 300 ? '…' : ''}`));
     } else {
@@ -229,12 +237,12 @@ async function runJob(job, ref) {
       console.log(chalk.red(`🌉 [pont ${job.chanLabel}] RÉPONSE VIDE (${shortName(ref)} · finish=${r?.finish ?? '?'} · modèle ${ref})`));
       console.log(chalk.gray(`  ↳ brut : ${JSON.stringify(r?.raw ?? r ?? null)?.slice(0, 1200)}`));
     }
-    const textOut = out || '(réponse vide)';
+    const textOut = (out || '(réponse vide)') + (reasoning ? `\n${asSubtext(reasoning)}` : '');
     // La réponse est un REPLY Discord au message qui a déclenché Blobot (1re partie seulement ;
     // les suites d'une réponse longue partent en messages normaux à la suite).
     const parts = splitDiscord(textOut);
     for (let i = 0; i < parts.length; i++) await discordSend(job.chanId, parts[i], null, i === 0 ? job.msgId : null);
-    hist.push(userMsg, { role: 'assistant', content: textOut.slice(0, 800) });
+    hist.push(userMsg, { role: 'assistant', content: (out || '(réponse vide)').slice(0, 800) });
     while (hist.length > PONT_MEMORY) hist.shift();
   } catch (e) {
     console.log(chalk.red(`🌉 [pont ${job.chanLabel}] erreur (${shortName(ref)}) : ${e.message}`));

@@ -136,9 +136,19 @@ async function openaiChat({ url, key, model, messages, limits, signal }) {
   }
   if (!d.choices?.length) throw new Error("Réponse inattendue de l'API (aucun 'choices').");
   const msg = d.choices[0].message || {};
-  // Raisonnement (modèles « thinking/reasoning ») renvoyé à part du texte final.
-  const reasoning = String(msg.reasoning_content || msg.reasoning || '').trim();
-  const text = msg.content || '';
+  // Raisonnement (modèles « thinking/reasoning ») renvoyé à part du texte final…
+  let reasoning = String(msg.reasoning_content || msg.reasoning || '').trim();
+  let text = String(msg.content || '');
+  // …ou intégré au contenu entre balises <think></think» (style Qwen/DeepSeek, courant sur AI
+  // Horde) : retiré du texte pour ne jamais partir tel quel comme réponse.
+  if (/<think>/i.test(text)) {
+    const thinks = [];
+    text = text.replace(/<think>[\s\S]*?<\/think>/gi, (t) => { thinks.push(t.replace(/^<think>|<\/think>$/gi, '').trim()); return ''; });
+    const unclosed = /<think>([\s\S]*)$/i.exec(text);
+    if (unclosed) { thinks.push(unclosed[1].trim()); text = ''; }
+    if (thinks.length && !reasoning) reasoning = thinks.filter(Boolean).join('\n\n');
+    text = text.trim();
+  }
   return { text, reasoning, finish: d.choices[0].finish_reason || null, raw: d };
 }
 

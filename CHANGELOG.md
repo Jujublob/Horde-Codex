@@ -2,6 +2,10 @@
 
 
 
+## 1.13.7 — Pont : le raisonnement en vrai petit texte gris, jamais envoyé seul
+- **Raisonnement caché dans le contenu repéré** (`api.js`) : beaucoup de modèles Horde (style Qwen/DeepSeek, ex : MeroMero) écrivent leur raisonnement dans la réponse entre balises `<think>…</think>` — il est maintenant retiré du texte et affiché comme le reste, en **sous-texte `-#`** (petit gris) après la réponse, dans le MÊME message. Fini le raisonnement en texte brut.
+- **Le raisonnement n'est plus envoyé seul** : si le modèle a brûlé tout son budget de tokens à réfléchir (`<think>` coupé par max_tokens, aucune réponse), le pont ne l'envoie PAS comme réponse — c'est traité comme un échec : modèle mis de côté 10 min, nouvelle tentative automatique avec un autre modèle disponible.
+
 ## 1.13.6 — Pont : 2e IA vérifiée en ligne, fini la répétition des erreurs
 - **2e IA vérifiée EN LIGNE avant envoi** (`api.js`, `pont.js`) : nouvelle fonction `hordeOnlineModels()` qui interroge le catalogue AI Horde et ne garde que les modèles avec au moins un worker actif (workers > 0), triés par charge (le moins de files d'attente d'abord), avec cache de 60 s.
 - **Choix du modèle repensé** : le 1er message part sur le modèle courant (/use) ; s'il est occupé, on tente le 2e modèle (/pont2) ; sinon on prend automatiquement un modèle Horde **vérifié en ligne actuellement**, le moins chargé. Jamais un modèle hors ligne.

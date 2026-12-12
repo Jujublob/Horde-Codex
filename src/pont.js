@@ -253,6 +253,11 @@ async function runJob(job, ref) {
     ], null, pontLimits(ref), job.authorId ? getPontKeys()[job.authorId] : undefined);
     const out = String(r?.text || '').trim();
     const reasoning = String(r?.reasoning || '').trim();
+    if (!out && reasoning) {
+      // Que du raisonnement, aucune réponse (le <think> a mangé tout le budget de tokens) :
+      // on n'envoie JAMAIS le raisonnement seul — échec, nouvelle tentative avec un autre modèle.
+      throw new Error("le modèle n'a renvoyé que son raisonnement, sans réponse (max_tokens atteint)");
+    }
     if (out) {
       console.log(chalk.cyan(`🌉 [pont ${job.chanLabel}] réponse (${shortName(ref)}) : ${out.slice(0, 300).replace(/\n+/g, ' ⏎ ')}${out.length > 300 ? '…' : ''}`));
     } else {

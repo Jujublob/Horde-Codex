@@ -370,7 +370,7 @@ async function pontCommand(arg) {
   try {
     await startPont();
     const st = pontStatus();
-    console.log(chalk.green.bold(`✔ Pont démarré : écris « blobot » (ou @Blobot) dans ${st.chans.join(', ')} → le bot répond.`));
+    console.log(chalk.green.bold(`✔ Pont démarré: l'ia répond au doux nom de Blobot ${st.chans.join(', ')}`));
     console.log(chalk.gray(`  Modèles : ${st.models.join(' + ')} (2 demandes simultanées max, jamais le même modèle). Modèle 2 : /pont 2 <n°|fournisseur modèle>. Arrêter : /pont off`));
   } catch (e) { console.log(chalk.red(`Pont impossible : ${e.message}`)); stopPont(); }
 }

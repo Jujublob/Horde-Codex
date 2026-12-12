@@ -15,7 +15,12 @@ const PONT_POLL_MS = 3000;
 const PONT_RESCAN_MS = 60000;     // re-scan des salons « ai » (nouveau serveur, salon renommé)
 const PONT_TYPING_MS = 8000;      // l'indicateur d'écriture expire après ~10 s chez Discord
 const PONT_MAX_CONCURRENT = 2;
-const PONT_MEMORY = 5;            // mémoire : l'IA voit les 5 derniers messages du salon
+const PONT_MEMORY = 5;            // mémoire : jusqu'à 5 derniers messages, selon la place en tokens
+
+// Workers AI Horde gratuits : max 512 tokens sans kudos (prompt + réponse). Limites serrées pour
+// les modèles Horde : réponse 384, prompt 480 — la mémoire remplit ce qui reste, du plus récent
+// au plus ancien (pas de nombre fixe de messages). Les autres fournisseurs gardent le défaut.
+const pontLimits = (ref) => (parseRef(ref).provider === 'horde' ? { prompt: 480, reply: 384 } : null);
 
 const B = { on: false, timer: null, rescan: 0, botId: null, chans: new Map(), lastId: new Map(), history: new Map(), queue: [], busy: 0, busyModels: new Set() };
 let model2 = null;
@@ -165,7 +170,7 @@ async function runJob(job, ref) {
       { role: 'system', content: PONT_PROMPT },
       ...channelHistory(job.chanId),
       userMsg
-    ]);
+    ], null, pontLimits(ref));
     const out = String(r?.text || '').trim() || '(réponse vide)';
     for (const part of splitDiscord(out)) await discordSend(job.chanId, part);
     const hist = channelHistory(job.chanId);

@@ -338,11 +338,13 @@ const baseOf = (p) => p.baseUrl.replace(/\/+$/, '');
 const unknownProvider = (id) => new Error(`Fournisseur inconnu : « ${id} ». /api pour la liste.`);
 
 // ref : "nom" (AI Horde) ou "@fournisseur:nom" ; signal (optionnel) : permet à /stop d'interrompre.
+// limits (optionnel) : { prompt, reply } en tokens — pour les appelants qui veulent un budget
+// plus serré que le défaut (ex : le pont Discord, servi par les workers Horde gratuits).
 // Retourne { text, finish }.
-export async function chat(ref, messages, signal) {
+export async function chat(ref, messages, signal, limits) {
   const { provider, model } = parseRef(ref);
   if (provider === 'horde') {
-    return openaiChat({ url: API_URL, key: getHordeKey(), model, messages, limits: HORDE_LIMITS, signal });
+    return openaiChat({ url: API_URL, key: getHordeKey(), model, messages, limits: limits || HORDE_LIMITS, signal });
   }
   if (provider === 'discord') {
     return discordChat({ model, messages, signal });
@@ -350,8 +352,8 @@ export async function chat(ref, messages, signal) {
   const p = getProvider(provider);
   if (!p) throw unknownProvider(provider);
   return p.type === 'anthropic'
-    ? anthropicChat({ base: baseOf(p), key: p.key, model, messages, limits: CLOUD_LIMITS, signal })
-    : openaiChat({ url: baseOf(p) + '/chat/completions', key: p.key, model, messages, limits: CLOUD_LIMITS, signal });
+    ? anthropicChat({ base: baseOf(p), key: p.key, model, messages, limits: limits || CLOUD_LIMITS, signal })
+    : openaiChat({ url: baseOf(p) + '/chat/completions', key: p.key, model, messages, limits: limits || CLOUD_LIMITS, signal });
 }
 
 // Liste les modèles d'un fournisseur (sert aussi de test de connexion)

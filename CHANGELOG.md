@@ -2,6 +2,11 @@
 
 
 
+## 1.13.1 — Pont : fini les erreurs « kudos » sur les workers Horde gratuits
+- **Limites serrées pour le pont sur les modèles Horde** (`pont.js`, `api.js`) : `chat()` accepte des limites par appel ; le pont demande réponse ≤ 384 tokens et prompt ≤ 480 tokens pour Horde — sous le seuil des 512 tokens servis sans kudos. Plus d'erreur « The workers eligible… serve up to 512 tokens without kudos ».
+- **Prompt système du pont raccourci** : « Tu es Blobot, un bot Discord. Réponds en français, court et naturel, comme une personne. Pas d'outils ni de terminal. » (~25 tokens au lieu de ~90).
+- **Mémoire dynamique en tokens** : plus de nombre fixe de messages — le budget de tokens restant est rempli avec les messages Discord les plus RÉCENTS (du plus récent au plus ancien) ; les messages trop longs ou trop vieux sont évincés automatiquement. Avec de courts messages, la mémoire de 5 s'applique ; avec de longs, seulement ceux qui tiennent.
+
 ## 1.13.0 — Pont Discord : Blobot répond aux humains des salons « ai »
 - **`/pont`** (`pont.js`, nouveau) : le bot écoute en continu TOUS les salons texte nommés « ai » (peu importe le serveur, re-scan chaque minute). Un humain qui écrit « blobot » (ou @Blobot) dedans reçoit une réponse d'IA générée via le modèle courant — sans toucher à la conversation du terminal.
 - **Prompt dédié léger** (`PONT_PROMPT`) : sur Discord, Blobot discute comme une personne — aucune explication terminal/fichiers/agents, ce n'est pas le même contexte que la CLI.

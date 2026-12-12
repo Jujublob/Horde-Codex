@@ -276,9 +276,12 @@ export async function discordFetchMessage(channelId, messageId, signal) {
   catch { return null; }
 }
 
-// Envoie un message dans un salon (tronqué à la limite Discord).
-export async function discordSend(channelId, content, signal) {
-  return discordHttp(`/channels/${channelId}/messages`, { method: 'POST', body: { content: String(content).slice(0, DISCORD_MAX_CHARS) }, signal });
+// Envoie un message dans un salon (tronqué à la limite Discord). replyTo : id du message auquel
+// répondre (la réponse apparaît attachée à ce message dans Discord).
+export async function discordSend(channelId, content, signal, replyTo) {
+  const body = { content: String(content).slice(0, DISCORD_MAX_CHARS) };
+  if (replyTo) body.message_reference = { message_id: String(replyTo) };
+  return discordHttp(`/channels/${channelId}/messages`, { method: 'POST', body, signal });
 }
 
 // Indicateur « … est en train d'écrire » (expire chez Discord après ~10 s : à relancer).

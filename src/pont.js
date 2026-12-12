@@ -143,7 +143,7 @@ async function pontTick() {
       const context = replyToBot && refMsg
         ? `[en réponse au message de ${refMsg.author?.username || '?'} : « ${cleanForPrompt(refMsg.content || '', B.botId).slice(0, 400)} »]\n`
         : '';
-      B.queue.push({ chanId: c.id, chanLabel: `${c.guild}/${c.name}`, author: m.author?.username || "quelqu'un", authorId: m.author?.id, text, context });
+      B.queue.push({ chanId: c.id, chanLabel: `${c.guild}/${c.name}`, author: m.author?.username || "quelqu'un", authorId: m.author?.id, msgId: String(m.id), text, context });
     }
   }
   pump();
@@ -219,7 +219,10 @@ async function runJob(job, ref) {
       userMsg
     ], null, pontLimits(ref), job.authorId ? getPontKeys()[job.authorId] : undefined);
     const out = String(r?.text || '').trim() || '(réponse vide)';
-    for (const part of splitDiscord(out)) await discordSend(job.chanId, part);
+    // La réponse est un REPLY Discord au message qui a déclenché Blobot (1re partie seulement ;
+    // les suites d'une réponse longue partent en messages normaux à la suite).
+    const parts = splitDiscord(out);
+    for (let i = 0; i < parts.length; i++) await discordSend(job.chanId, parts[i], null, i === 0 ? job.msgId : null);
     const hist = channelHistory(job.chanId);
     hist.push(userMsg, { role: 'assistant', content: out.slice(0, 800) });
     while (hist.length > PONT_MEMORY) hist.shift();

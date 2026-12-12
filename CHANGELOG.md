@@ -2,6 +2,10 @@
 
 
 
+## 1.13.3 — Pont : la réponse est un REPLY au message déclencheur
+- Quand quelqu'un écrit « blobot » (ou ping, ou répond à son message), la réponse de l'IA part en **réponse Discord attachée à ce message** (message_reference) — on voit clairement à quel message Blobot répond. Les suites d'une réponse longue partent en messages normaux à la suite.
+- `discordSend()` accepte un paramètre `replyTo` (api.js).
+
 ## 1.13.2 — Pont : réponses conscientes, autres bots vus, clé API par utilisateur
 - **Réponses à ses messages comprises** : si quelqu'un RÉPOND à un message de Blobot (même sans écrire « blobot » ni le pinger), le bot répond — et il ajoute au prompt le message cité (« [en réponse au message de X : « … »] »), donc il sait de quoi on parle.
 - **Les messages des autres bots sont vus** : ils nourrissent la mémoire du salon (contexte des réponses suivantes). Pour éviter les boucles infinies, un autre bot ne déclenche une réponse que s'il écrit « blobot » ou pinge Blobot explicitement.

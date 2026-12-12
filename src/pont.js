@@ -5,10 +5,11 @@
 // (modèle 1 = modèle courant /use, modèle 2 = /pont2 ; défaut : un autre favori).
 // Pendant qu'une IA prépare sa réponse, le bot affiche « … est en train d'écrire ».
 import chalk from 'chalk';
-import { chat, discordCfg, discordMe, discordListChannels, discordFetchMessages, discordSend, discordTyping } from './api.js';
+import { chat, discordCfg, discordMe, discordListChannels, discordFetchMessages, discordFetchMessage, discordSend, discordTyping } from './api.js';
 import { parseRef, shortName } from './models.js';
 import { S } from './agent.js';
 import { PONT_PROMPT } from './config.js';
+import { getPontKeys, setPontKey, maskKey } from './settings.js';
 
 const PONT_CHANNEL = 'ai';        // nom du salon ponté, insensible à la casse, tous serveurs
 const PONT_POLL_MS = 3000;
@@ -114,16 +115,61 @@ async function pontTick() {
     }
     if (sorted.length) B.lastId.set(c.id, String(sorted[sorted.length - 1].id));
     for (const m of sorted) {
-      if (m.author?.bot || m.author?.id === B.botId) continue;
+      if (m.author?.id === B.botId) continue; // jamais ses propres messages
+      const isBot = !!m.author?.bot;
       const content = m.content || '';
-      const hit = /blobot/i.test(content) || (Array.isArray(m.mentions) && m.mentions.some(u => u.id === B.botId));
-      if (!hit) continue;
+      const pinged = Array.isArray(m.mentions) && m.mentions.some(u => u.id === B.botId);
+      const saysBlobot = /blobot/i.test(content);
+      // Réponse à un message : on va chercher le message cité (contexte + déclencheur éventuel)
+      const refId = m.reference?.message_id || null;
+      let refMsg = null;
+      if (refId) refMsg = sorted.find(x => String(x.id) === String(refId)) || await discordFetchMessage(c.id, refId);
+      const replyToBot = !!(refMsg && refMsg.author?.id === B.botId);
       const text = cleanForPrompt(content, B.botId).slice(0, 1500);
       if (!text) continue;
-      B.queue.push({ chanId: c.id, chanLabel: `${c.guild}/${c.name}`, author: m.author?.username || 'quelqu\\u2019un', text });
+      // Commande du bot : « blobot clé ... » (jamais envoyée à l'IA, jamais en mémoire)
+      const cmd = /^(cl[ée]|key)\s*(.*)$/i.exec(text);
+      if (cmd) { pontKeyCommand(c.id, m.author?.username || "quelqu'un", m.author?.id, cmd[2].trim()); continue; }
+      // Déclencheurs : « blobot », ping, ou réponse à un message de Blobot. Pour les AUTRES
+      // bots, il faut un déclencheur explicite (pas la simple réponse) : anti-boucle.
+      const trigger = saysBlobot || pinged || (replyToBot && !isBot);
+      if (!trigger) {
+        // Vu sans y répondre : les messages des autres (bots compris) nourrissent la mémoire
+        const hist = channelHistory(c.id);
+        hist.push({ role: 'user', content: `${m.author?.username || "quelqu'un"} : ${text}`.slice(0, 800) });
+        while (hist.length > PONT_MEMORY) hist.shift();
+        continue;
+      }
+      const context = replyToBot && refMsg
+        ? `[en réponse au message de ${refMsg.author?.username || '?'} : « ${cleanForPrompt(refMsg.content || '', B.botId).slice(0, 400)} »]\n`
+        : '';
+      B.queue.push({ chanId: c.id, chanLabel: `${c.guild}/${c.name}`, author: m.author?.username || "quelqu'un", authorId: m.author?.id, text, context });
     }
   }
   pump();
+}
+
+// Commande « blobot clé ... » : chaque utilisateur peut enregistrer SA clé API (Pollinations...).
+// Elle remplace le niveau anonyme partagé pour SES réponses. Jamais renvoyée en clair.
+function pontKeyCommand(chanId, author, authorId, arg) {
+  if (!authorId) return;
+  if (!arg) {
+    const k = getPontKeys()[authorId];
+    discordSend(chanId, `${author} : ta clé ${k ? `est enregistrée (${maskKey(k)})` : "n'est pas enregistrée (réponses sur le niveau anonyme partagé)"}. Envoie « blobot clé <ta clé> » pour l'ajouter, « blobot clé off » pour la retirer.`).catch(() => {});
+    return;
+  }
+  if (/^off$/i.test(arg)) {
+    setPontKey(authorId, null);
+    discordSend(chanId, `${author} : clé retirée, retour au niveau anonyme partagé.`).catch(() => {});
+    return;
+  }
+  if (!/^[A-Za-z0-9_.@-]{10,}$/.test(arg)) {
+    discordSend(chanId, `${author} : ça ne ressemble pas à une clé API (ou trop courte). Vérifie et renvoie « blobot clé <ta clé> ».`).catch(() => {});
+    return;
+  }
+  setPontKey(authorId, arg);
+  console.log(chalk.hex('#5865f2')(`🌉 clé API enregistrée pour ${author} (${maskKey(arg)})`));
+  discordSend(chanId, `${author} : ✔ clé enregistrée (${maskKey(arg)}) — tes réponses l'utiliseront, plus de niveau anonyme partagé.`).catch(() => {});
 }
 
 // Prend les demandes en file tant qu'il reste une place et un modèle libre.
@@ -164,13 +210,14 @@ async function runJob(job, ref) {
   const typing = setInterval(() => discordTyping(job.chanId).catch(() => {}), PONT_TYPING_MS);
   typing.unref?.();
   discordTyping(job.chanId).catch(() => {});
-  const userMsg = { role: 'user', content: `${job.author} : ${job.text}`.slice(0, 1600) };
+  const userMsg = { role: 'user', content: `${job.context || ''}${job.author} : ${job.text}`.slice(0, 1600) };
   try {
+    // La clé API personnelle de l'auteur (si enregistrée) remplace le niveau anonyme partagé.
     const r = await chat(ref, [
       { role: 'system', content: PONT_PROMPT },
       ...channelHistory(job.chanId),
       userMsg
-    ], null, pontLimits(ref));
+    ], null, pontLimits(ref), job.authorId ? getPontKeys()[job.authorId] : undefined);
     const out = String(r?.text || '').trim() || '(réponse vide)';
     for (const part of splitDiscord(out)) await discordSend(job.chanId, part);
     const hist = channelHistory(job.chanId);

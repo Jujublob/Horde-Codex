@@ -43,6 +43,21 @@ export function setSearchKey(k) {
 
 export const maskKey = (k) => (k ? '••••' + k.slice(-4) : '(aucune)');
 
+// ---------- Clés API par utilisateur Discord (pont) ----------
+// Chaque habitué du salon peut enregistrer SA clé (ex : Pollinations) : ses réponses utilisent
+// sa clé au lieu du niveau anonyme partagé. Stockées dans ~/.horde_settings.json (chmod 600).
+export function getPontKeys() {
+  const p = load().pontKeys;
+  return p && typeof p === 'object' ? p : {};
+}
+export function setPontKey(userId, key) {
+  const s = load();
+  s.pontKeys = s.pontKeys || {};
+  if (key) s.pontKeys[userId] = key;
+  else delete s.pontKeys[userId];
+  save();
+}
+
 export function getFavorites(defaults) {
   const f = load().favorites;
   const ok = Array.isArray(f) ? f.filter(x => typeof x === 'string' && x) : [];

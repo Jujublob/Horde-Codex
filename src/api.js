@@ -270,6 +270,12 @@ export async function discordFetchMessages(channelId, { after, limit = 20, signa
   return discordHttp(`/channels/${channelId}/messages?${q}`, { signal });
 }
 
+// Un message précis (pour connaître le message auquel on répond).
+export async function discordFetchMessage(channelId, messageId, signal) {
+  try { return await discordHttp(`/channels/${channelId}/messages/${messageId}`, { signal }); }
+  catch { return null; }
+}
+
 // Envoie un message dans un salon (tronqué à la limite Discord).
 export async function discordSend(channelId, content, signal) {
   return discordHttp(`/channels/${channelId}/messages`, { method: 'POST', body: { content: String(content).slice(0, DISCORD_MAX_CHARS) }, signal });
@@ -340,8 +346,9 @@ const unknownProvider = (id) => new Error(`Fournisseur inconnu : « ${id} ». /a
 // ref : "nom" (AI Horde) ou "@fournisseur:nom" ; signal (optionnel) : permet à /stop d'interrompre.
 // limits (optionnel) : { prompt, reply } en tokens — pour les appelants qui veulent un budget
 // plus serré que le défaut (ex : le pont Discord, servi par les workers Horde gratuits).
+// keyOverride (optionnel) : clé API du demandeur (pont Discord) à la place de la clé par défaut.
 // Retourne { text, finish }.
-export async function chat(ref, messages, signal, limits) {
+export async function chat(ref, messages, signal, limits, keyOverride) {
   const { provider, model } = parseRef(ref);
   if (provider === 'horde') {
     return openaiChat({ url: API_URL, key: getHordeKey(), model, messages, limits: limits || HORDE_LIMITS, signal });
@@ -353,7 +360,7 @@ export async function chat(ref, messages, signal, limits) {
   if (!p) throw unknownProvider(provider);
   return p.type === 'anthropic'
     ? anthropicChat({ base: baseOf(p), key: p.key, model, messages, limits: limits || CLOUD_LIMITS, signal })
-    : openaiChat({ url: baseOf(p) + '/chat/completions', key: p.key, model, messages, limits: limits || CLOUD_LIMITS, signal });
+    : openaiChat({ url: baseOf(p) + '/chat/completions', key: keyOverride || p.key, model, messages, limits: limits || CLOUD_LIMITS, signal });
 }
 
 // Liste les modèles d'un fournisseur (sert aussi de test de connexion)

@@ -2,6 +2,12 @@
 
 
 
+## 1.13.2 — Pont : réponses conscientes, autres bots vus, clé API par utilisateur
+- **Réponses à ses messages comprises** : si quelqu'un RÉPOND à un message de Blobot (même sans écrire « blobot » ni le pinger), le bot répond — et il ajoute au prompt le message cité (« [en réponse au message de X : « … »] »), donc il sait de quoi on parle.
+- **Les messages des autres bots sont vus** : ils nourrissent la mémoire du salon (contexte des réponses suivantes). Pour éviter les boucles infinies, un autre bot ne déclenche une réponse que s'il écrit « blobot » ou pinge Blobot explicitement.
+- **Clé API par utilisateur : « blobot clé <ta clé> »** dans le salon enregistre ta clé API (ex : Pollinations) — stockée dans ~/.horde_settings.json (chmod 600), jamais renvoyée en clair (masquée ••••xxxx) et jamais transmise à l'IA. Tes réponses utilisent TA clé au lieu du niveau anonyme partagé (fini l'attente 45 s quand tu as ta clé). « blobot clé » seul = état, « blobot clé off » = retirer.
+- `chat()` accepte une clé par appel (api.js) : la clé du demandeur remplace la clé par défaut du fournisseur.
+
 ## 1.13.1 — Pont : fini les erreurs « kudos » sur les workers Horde gratuits
 - **Limites serrées pour le pont sur les modèles Horde** (`pont.js`, `api.js`) : `chat()` accepte des limites par appel ; le pont demande réponse ≤ 384 tokens et prompt ≤ 480 tokens pour Horde — sous le seuil des 512 tokens servis sans kudos. Plus d'erreur « The workers eligible… serve up to 512 tokens without kudos ».
 - **Prompt système du pont raccourci** : « Tu es Blobot, un bot Discord. Réponds en français, court et naturel, comme une personne. Pas d'outils ni de terminal. » (~25 tokens au lieu de ~90).

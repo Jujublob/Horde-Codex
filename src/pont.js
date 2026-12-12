@@ -15,7 +15,7 @@ const PONT_POLL_MS = 3000;
 const PONT_RESCAN_MS = 60000;     // re-scan des salons « ai » (nouveau serveur, salon renommé)
 const PONT_TYPING_MS = 8000;      // l'indicateur d'écriture expire après ~10 s chez Discord
 const PONT_MAX_CONCURRENT = 2;
-const PONT_MEMORY = 3;            // mémoire : l'IA voit les 3 derniers messages du salon
+const PONT_MEMORY = 5;            // mémoire : l'IA voit les 5 derniers messages du salon
 
 const B = { on: false, timer: null, rescan: 0, botId: null, chans: new Map(), lastId: new Map(), history: new Map(), queue: [], busy: 0, busyModels: new Set() };
 let model2 = null;

@@ -7,7 +7,7 @@
 - **Prompt dédié léger** (`PONT_PROMPT`) : sur Discord, Blobot discute comme une personne — aucune explication terminal/fichiers/agents, ce n'est pas le même contexte que la CLI.
 - **2 IA en parallèle, deux modèles différents** : le 1er message utilise le modèle courant (/use), le 2e simultané utilise automatiquement un modèle différent — `/pont 2 <n°|fournisseur modèle>` le fixe (défaut : un autre favori). Les demandes en plus patientent en file.
 - **« en train d'écrire »** : l'indicateur d'écriture Discord est envoyé (et renouvelé toutes les 8 s) pendant que l'IA prépare sa réponse.
-- **Mémoire de 3 messages** : chaque salon garde les 3 derniers messages (demandes + réponses) qui servent de contexte à la réponse suivante — Blobot suit la conversation. Remise à zéro au `/pont off`.
+- **Mémoire de 5 messages** : chaque salon garde les 5 derniers messages (demandes + réponses) qui servent de contexte à la réponse suivante — Blobot suit la conversation. Remise à zéro au `/pont off`.
 - Les messages du bot lui-même et ceux sans « blobot » sont ignorés ; pas de rattrapage d'historique au démarrage ; `/pont` affiche l'état, `/pont off` arrête.
 - **Agents : limite d'API gérée automatiquement** (`agent.js`) : un agent qui tombe sur 402/429 (ex : Pollinations 1 réponse/45 s) attend avec un compte à rebours puis réessaie (5 essais max) au lieu de se mettre en pause — deux agents Pollinations lancés ensemble ne meurent plus.
 - **Agents : noms de modèles résolus** : `/agent new openai-fast auto ...` (nom sans @ ni /) est résolu vers le modèle courant ou un modèle déjà listé (/live) — fini les agents « openai-fast » envoyés par erreur à AI Horde.

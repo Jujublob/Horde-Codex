@@ -2,6 +2,12 @@
 
 
 
+## 1.13.4 — Pont : réponses et débogage visibles dans le terminal
+- **Chaque réponse de l'IA est affichée dans le terminal** (tronquée à 300 chars) avec le salon, le modèle et la taille du prompt — plus de boîte noire sur le pont.
+- **Réponse vide = débogage complet** : si l'API renvoie du vide, le terminal affiche le finish_reason, le JSON brut de la réponse (1200 chars), le modèle, les limites et la taille du prompt — la cause est lisible directement.
+- **Filet anti-réponse-vide** : si `content` est vide mais que le modèle met son texte dans `reasoning_content` (modèles « reasoning » de Pollinations), ce texte est utilisé.
+- `chat()`/`openaiChat` renvoient désormais la réponse brute (`raw`) en plus du texte.
+
 ## 1.13.3 — Pont : la réponse est un REPLY au message déclencheur
 - Quand quelqu'un écrit « blobot » (ou ping, ou répond à son message), la réponse de l'IA part en **réponse Discord attachée à ce message** (message_reference) — on voit clairement à quel message Blobot répond. Les suites d'une réponse longue partent en messages normaux à la suite.
 - `discordSend()` accepte un paramètre `replyTo` (api.js).

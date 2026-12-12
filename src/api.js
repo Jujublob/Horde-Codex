@@ -135,7 +135,10 @@ async function openaiChat({ url, key, model, messages, limits, signal }) {
     throw new Error(`Erreur renvoyée par l'API : ${typeof d.error === 'string' ? d.error : d.error.message || JSON.stringify(d.error)}`);
   }
   if (!d.choices?.length) throw new Error("Réponse inattendue de l'API (aucun 'choices').");
-  return { text: d.choices[0].message?.content || '', finish: d.choices[0].finish_reason || null };
+  const msg = d.choices[0].message || {};
+  // Certains modèles (Pollinations « reasoning ») renvoient content vide et le texte à côté.
+  const text = msg.content || msg.reasoning_content || '';
+  return { text, finish: d.choices[0].finish_reason || null, raw: d };
 }
 
 // Claude exige : premier message "user", rôles qui alternent

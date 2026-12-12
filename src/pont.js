@@ -211,22 +211,31 @@ async function runJob(job, ref) {
   typing.unref?.();
   discordTyping(job.chanId).catch(() => {});
   const userMsg = { role: 'user', content: `${job.context || ''}${job.author} : ${job.text}`.slice(0, 1600) };
+  const hist = channelHistory(job.chanId);
+  const promptChars = PONT_PROMPT.length + hist.reduce((a, m) => a + (m.content || '').length, 0) + userMsg.content.length;
+  console.log(chalk.gray(`🌉 [pont ${job.chanLabel}] prompt : ${promptChars} chars · mémoire ${hist.length} msg(s) · limites ${JSON.stringify(pontLimits(ref) || 'défaut')}${job.authorId && getPontKeys()[job.authorId] ? ' · clé perso' : ''}`));
   try {
     // La clé API personnelle de l'auteur (si enregistrée) remplace le niveau anonyme partagé.
     const r = await chat(ref, [
       { role: 'system', content: PONT_PROMPT },
-      ...channelHistory(job.chanId),
+      ...hist,
       userMsg
     ], null, pontLimits(ref), job.authorId ? getPontKeys()[job.authorId] : undefined);
-    const out = String(r?.text || '').trim() || '(réponse vide)';
+    const out = String(r?.text || '').trim();
+    if (out) {
+      console.log(chalk.cyan(`🌉 [pont ${job.chanLabel}] réponse (${shortName(ref)}) : ${out.slice(0, 300).replace(/\n+/g, ' ⏎ ')}${out.length > 300 ? '…' : ''}`));
+    } else {
+      // Réponse vide : débogage complet pour trouver la cause côté API
+      console.log(chalk.red(`🌉 [pont ${job.chanLabel}] RÉPONSE VIDE (${shortName(ref)} · finish=${r?.finish ?? '?'} · modèle ${ref})`));
+      console.log(chalk.gray(`  ↳ brut : ${JSON.stringify(r?.raw ?? r ?? null)?.slice(0, 1200)}`));
+    }
+    const textOut = out || '(réponse vide)';
     // La réponse est un REPLY Discord au message qui a déclenché Blobot (1re partie seulement ;
     // les suites d'une réponse longue partent en messages normaux à la suite).
-    const parts = splitDiscord(out);
+    const parts = splitDiscord(textOut);
     for (let i = 0; i < parts.length; i++) await discordSend(job.chanId, parts[i], null, i === 0 ? job.msgId : null);
-    const hist = channelHistory(job.chanId);
-    hist.push(userMsg, { role: 'assistant', content: out.slice(0, 800) });
+    hist.push(userMsg, { role: 'assistant', content: textOut.slice(0, 800) });
     while (hist.length > PONT_MEMORY) hist.shift();
-    console.log(chalk.gray(`🌉 [pont ${job.chanLabel}] répondu (${shortName(ref)})`));
   } catch (e) {
     console.log(chalk.red(`🌉 [pont ${job.chanLabel}] erreur (${shortName(ref)}) : ${e.message}`));
     discordSend(job.chanId, `⚠ ${e.message}`.slice(0, 500)).catch(() => {});

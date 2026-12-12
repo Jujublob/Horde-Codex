@@ -15,8 +15,9 @@ const PONT_POLL_MS = 3000;
 const PONT_RESCAN_MS = 60000;     // re-scan des salons « ai » (nouveau serveur, salon renommé)
 const PONT_TYPING_MS = 8000;      // l'indicateur d'écriture expire après ~10 s chez Discord
 const PONT_MAX_CONCURRENT = 2;
+const PONT_MEMORY = 3;            // mémoire : l'IA voit les 3 derniers messages du salon
 
-const B = { on: false, timer: null, rescan: 0, botId: null, chans: new Map(), lastId: new Map(), queue: [], busy: 0, busyModels: new Set() };
+const B = { on: false, timer: null, rescan: 0, botId: null, chans: new Map(), lastId: new Map(), history: new Map(), queue: [], busy: 0, busyModels: new Set() };
 let model2 = null;
 
 export const pontOn = () => B.on;
@@ -58,6 +59,7 @@ export function stopPont() {
   if (B.timer) clearInterval(B.timer);
   B.timer = null;
   B.queue = [];
+  B.history.clear();
   console.log(chalk.yellow('🌉 Pont désactivé.'));
 }
 
@@ -144,19 +146,31 @@ function splitDiscord(text) {
   return parts;
 }
 
+// Mémoire du salon : les PONT_MEMORY derniers messages (demandes et réponses) servent de
+// contexte à la réponse suivante. Tronqués, et remis à zéro si le pont s'arrête.
+function channelHistory(chanId) {
+  if (!B.history.has(chanId)) B.history.set(chanId, []);
+  return B.history.get(chanId);
+}
+
 async function runJob(job, ref) {
   B.busy++;
   console.log(chalk.hex('#5865f2')(`🌉 [pont ${job.chanLabel}] ${job.author} → ${shortName(ref)} : ${job.text.slice(0, 80)}${job.text.length > 80 ? '…' : ''}`));
   const typing = setInterval(() => discordTyping(job.chanId).catch(() => {}), PONT_TYPING_MS);
   typing.unref?.();
   discordTyping(job.chanId).catch(() => {});
+  const userMsg = { role: 'user', content: `${job.author} : ${job.text}`.slice(0, 1600) };
   try {
     const r = await chat(ref, [
       { role: 'system', content: PONT_PROMPT },
-      { role: 'user', content: `${job.author} : ${job.text}` }
+      ...channelHistory(job.chanId),
+      userMsg
     ]);
     const out = String(r?.text || '').trim() || '(réponse vide)';
     for (const part of splitDiscord(out)) await discordSend(job.chanId, part);
+    const hist = channelHistory(job.chanId);
+    hist.push(userMsg, { role: 'assistant', content: out.slice(0, 800) });
+    while (hist.length > PONT_MEMORY) hist.shift();
     console.log(chalk.gray(`🌉 [pont ${job.chanLabel}] répondu (${shortName(ref)})`));
   } catch (e) {
     console.log(chalk.red(`🌉 [pont ${job.chanLabel}] erreur (${shortName(ref)}) : ${e.message}`));
